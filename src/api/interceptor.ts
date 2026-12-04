@@ -4,6 +4,13 @@ import Config from "react-native-config";
 import NetInfo from "@react-native-community/netinfo";
 import Toast from "react-native-toast-message";
 import { DeviceEventEmitter } from "react-native";
+import { API_ENDPOINTS, PUBLIC_AUTH_ENDPOINTS, TOKEN_KEYS } from "../enums/api.enums";
+
+// Emitted when the refresh token no longer works. The navigator listens and logs the user out.
+export const SESSION_EXPIRED_EVENT = "session_expired";
+
+const isPublicAuthUrl = (url?: string) =>
+    !!url && PUBLIC_AUTH_ENDPOINTS.some((path) => url.endsWith(path));
 
 // Base URL from ENV
 const api = axios.create({
@@ -19,15 +26,13 @@ const api = axios.create({
    Inject Access Token
 --------------------------- */
 api.interceptors.request.use(async (config) => {
-    // Skip Authorization header for login endpoint
-    if (config.url?.endsWith("account/login")) {
+    // Skip Authorization header for login, register and refresh
+    if (isPublicAuthUrl(config.url)) {
         return config;
     }
 
     try {
-        const token =
-            (await AsyncStorage.getItem("AccessToken")) ||
-            (await AsyncStorage.getItem("accessToken"));
+        const token = await AsyncStorage.getItem(TOKEN_KEYS.ACCESS);
 
         console.log('[Interceptor] Getting AccessToken from AsyncStorage');
         console.log('[Interceptor] AccessToken:', token ? 'Found' : 'Not found');
@@ -64,8 +69,8 @@ api.interceptors.response.use(
     async (error) => {
         const originalRequest = error.config;
 
-        // Do NOT attempt refresh for login or logout endpoints
-        if (originalRequest?.url?.endsWith("account/login") || originalRequest?.url?.endsWith("logout")) {
+        // Do NOT attempt refresh for login, register, refresh or logout endpoints
+        if (isPublicAuthUrl(originalRequest?.url) || originalRequest?.url?.endsWith(API_ENDPOINTS.AUTH.LOGOUT)) {
             return Promise.reject(error);
         }
 
@@ -88,16 +93,14 @@ api.interceptors.response.use(
             console.log("[Refresh Token] Initiating refresh...");
 
             try {
-                const refreshToken =
-                    (await AsyncStorage.getItem("RefreshToken")) ||
-                    (await AsyncStorage.getItem("refreshToken"));
+                const refreshToken = await AsyncStorage.getItem(TOKEN_KEYS.REFRESH);
 
                 if (!refreshToken) {
                     console.log("[Refresh Token] Failed: No refresh token available in storage.");
                     throw new Error("No refresh token available");
                 }
 
-                const refreshPath = "/core/public/v1/account/refresh-token";
+                const refreshPath = API_ENDPOINTS.AUTH.REFRESH;
 
                 const refreshResponse = await axios.post(
                     `${Config.API_URL?.replace(/\/+$/, "")}${refreshPath}`,
@@ -106,10 +109,15 @@ api.interceptors.response.use(
 
                 const data = refreshResponse.data?.data || refreshResponse.data;
                 const newAccessToken = data.access_token || data.accessToken;
+                const newRefreshToken = data.refresh_token || data.refreshToken;
 
                 if (newAccessToken) {
                     console.log("[Refresh Token] Success! New access token obtained.");
-                    await AsyncStorage.setItem("AccessToken", newAccessToken);
+                    await AsyncStorage.setItem(TOKEN_KEYS.ACCESS, newAccessToken);
+                    // The server rotates refresh tokens, so keep the new one too.
+                    if (newRefreshToken) {
+                        await AsyncStorage.setItem(TOKEN_KEYS.REFRESH, newRefreshToken);
+                    }
 
                     api.defaults.headers.Authorization = "Bearer " + newAccessToken;
 
@@ -121,10 +129,17 @@ api.interceptors.response.use(
                     return api(originalRequest);
                 } else {
                     console.log("[Refresh Token] Failed: No access token in refresh response.");
+                    throw new Error("No access token in refresh response");
                 }
             } catch (err: any) {
                 console.log("[Refresh Token] Failed:", err.message || err);
                 processQueue(err, null);
+                // Refresh token is missing, expired or cancelled: the user must log in again.
+                // Skip this for network errors, so a bad connection does not log the user out.
+                if (!err.request || err.response) {
+                    await AsyncStorage.multiRemove([TOKEN_KEYS.ACCESS, TOKEN_KEYS.REFRESH]);
+                    DeviceEventEmitter.emit(SESSION_EXPIRED_EVENT);
+                }
                 return Promise.reject(err);
             } finally {
                 isRefreshing = false;
