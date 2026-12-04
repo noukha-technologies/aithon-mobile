@@ -1,6 +1,7 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import { AuthUser } from './auth.type';
 import { clearStorage } from '@utils/storage';
+import authService, { clearTokens, getErrorMessage } from '@api/auth/auth.service';
 
 export const login = createAsyncThunk<
     AuthUser,
@@ -10,23 +11,43 @@ export const login = createAsyncThunk<
     'auth/login',
     async ({ email, password }, { rejectWithValue }) => {
         try {
-            // TODO: replace with real service
-            // return await authService.login(email, password);
-            throw new Error('Not implemented');
+            return await authService.login({ email: email.trim(), password });
         } catch (error: any) {
-            return rejectWithValue(error.message || 'Login failed');
+            return rejectWithValue(getErrorMessage(error, 'Login failed'));
         }
     }
 );
 
-export const logout = createAsyncThunk<void, void, { rejectValue: string }>(
-    'auth/logout',
-    async (_, { rejectWithValue }) => {
+export const register = createAsyncThunk<
+    AuthUser,
+    { name: string; email: string; password: string },
+    { rejectValue: string }
+> (
+    'auth/register',
+    async ({ name, email, password }, { rejectWithValue }) => {
         try {
-            // TODO: await authService.logout();
-            clearStorage();
+            return await authService.register({ name: name.trim(), email: email.trim(), password });
         } catch (error: any) {
-            return rejectWithValue(error.message || 'Logout failed');
+            return rejectWithValue(getErrorMessage(error, 'Sign up failed'));
+        }
+    }
+);
+
+export const logout = createAsyncThunk<void, { skipServer?: boolean } | void, { rejectValue: string }>(
+    'auth/logout',
+    async (options) => {
+        try {
+            if (options && options.skipServer) {
+                // Session already expired: nothing to cancel on the server.
+                await clearTokens();
+            } else {
+                await authService.logout();
+            }
+        } catch (error: any) {
+            // Even if the server call fails, the user is logged out on this device.
+            console.log('[Auth] Logout server call failed:', error?.message || error);
+        } finally {
+            clearStorage();
         }
     }
 );

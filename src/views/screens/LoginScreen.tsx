@@ -1,13 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   StatusBar,
   StyleSheet,
-  Text,
   View,
   TouchableOpacity,
-  TextInput,
   Keyboard,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
 } from 'react-native';
 import crashlytics from '@react-native-firebase/crashlytics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,25 +16,42 @@ import { COLORS } from '@config/colors.config';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '@navigation/types';
-import { useAppDispatch } from '@redux/hooks';
-import { setUser } from '@redux/slices/auth/auth.slice';
+import { useAppDispatch, useAppSelector } from '@redux/hooks';
+import { clearError } from '@redux/slices/auth/auth.slice';
+import { login } from '@redux/slices/auth/auth.thunk';
+import { selectAuthError, selectAuthLoading } from '@redux/slices/auth/auth.selector';
+import AppInput from '@views/components/AppInput';
+import AppButton from '@views/components/AppButton';
+import AppText from '@views/components/AppText';
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const LoginScreen = () => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const dispatch = useAppDispatch();
+  const loading = useAppSelector(selectAuthLoading);
+  const serverError = useAppSelector(selectAuthError);
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+
+  // Clear any old error when this screen opens.
+  useEffect(() => {
+    dispatch(clearError());
+  }, [dispatch]);
 
   const handleLogin = () => {
-    // Dispatch to Redux - Redux Persist will handle saving to MMKV automatically
-    // The AppNavigator will automatically switch to 'Main' because isLoggedIn becomes true
-    dispatch(setUser({
-        id: '1',
-        email: email,
-        name: 'John Doe',
-    }));
-    Keyboard.dismiss()
+    const next: typeof errors = {};
+    if (!EMAIL_RE.test(email.trim())) next.email = 'Enter a valid email';
+    if (!password) next.password = 'Enter your password';
+    setErrors(next);
+    if (Object.keys(next).length) return;
+
+    Keyboard.dismiss();
+    // On success the navigator switches to 'Main' because the user is now set.
+    dispatch(login({ email, password }));
   };
 
   const testCrash = () => {
@@ -48,61 +66,62 @@ const LoginScreen = () => {
   };
 
   return (
-    <View style={[styles.mainContainer, { 
-      paddingTop: insets.top, 
-      paddingBottom: insets.bottom,
-    }]}>
-      <StatusBar
-        barStyle="dark-content"
-      />
-      <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.mainContainer}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <StatusBar barStyle="dark-content" />
+      <ScrollView
+        contentContainerStyle={[
+          styles.container,
+          { paddingTop: insets.top + 30, paddingBottom: insets.bottom + 30 },
+        ]}
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={styles.header}>
-            <Text style={styles.title}>Welcome Back</Text>
-            <Text style={styles.subtitle}>Sign in to continue</Text>
+          <AppText bold size={32} style={styles.title}>Welcome Back</AppText>
+          <AppText variant="secondary" size={16}>Sign in to continue</AppText>
         </View>
 
         <View style={styles.form}>
-            <View style={styles.inputContainer}>
-                <Text style={styles.label}>Email</Text>
-                <TextInput 
-                    style={styles.input}
-                    placeholder="Enter your email"
-                    value={email}
-                    onChangeText={setEmail}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    placeholderTextColor={COLORS.text.secondary}
-                />
-            </View>
+          <AppInput
+            label="Email"
+            placeholder="Enter your email"
+            value={email}
+            onChangeText={(v) => { setEmail(v); setErrors((e) => ({ ...e, email: undefined })); }}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            error={errors.email}
+          />
 
-            <View style={styles.inputContainer}>
-                <Text style={styles.label}>Password</Text>
-                <TextInput 
-                    style={styles.input}
-                    placeholder="Enter your password"
-                    value={password}
-                    onChangeText={setPassword}
-                    secureTextEntry
-                     placeholderTextColor={COLORS.text.secondary}
-                />
-            </View>
+          <AppInput
+            label="Password"
+            placeholder="Enter your password"
+            value={password}
+            onChangeText={(v) => { setPassword(v); setErrors((e) => ({ ...e, password: undefined })); }}
+            secureTextEntry
+            autoComplete="password"
+            error={errors.password}
+          />
 
-            <TouchableOpacity 
-                style={styles.loginButton}
-                onPress={handleLogin}
-            >
-                <Text style={styles.loginButtonText}>Login</Text>
-            </TouchableOpacity>
+          {serverError ? (
+            <AppText variant="error" style={styles.serverError}>{serverError}</AppText>
+          ) : null}
 
-            <TouchableOpacity 
-                style={styles.crashButton}
-                onPress={testCrash}
-            >
-                <Text style={styles.crashButtonText}>Test Crash</Text>
-            </TouchableOpacity>
+          <AppButton label="Login" onPress={handleLogin} loading={loading} disabled={loading} fullWidth size="lg" />
+
+          <TouchableOpacity style={styles.linkRow} onPress={() => navigation.navigate('Register')}>
+            <AppText variant="secondary">Don't have an account? </AppText>
+            <AppText variant="green" bold>Sign up</AppText>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.crashButton} onPress={testCrash}>
+            <AppText variant="secondary" style={styles.crashButtonText}>Test Crash</AppText>
+          </TouchableOpacity>
         </View>
-      </View>
-    </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 };
 
@@ -112,71 +131,32 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
   },
   container: {
-    flex: 1,
-    padding: 30,
+    flexGrow: 1,
+    paddingHorizontal: 30,
     justifyContent: 'center',
   },
   header: {
     marginBottom: 40,
   },
   title: {
-    fontSize: 32,
-    fontWeight: '800',
     color: COLORS.secondary,
     marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 16,
-    color: COLORS.text.secondary,
   },
   form: {
     gap: 20,
   },
-  inputContainer: {
-    gap: 8,
+  serverError: {
+    textAlign: 'center',
   },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: COLORS.secondary,
-  },
-  input: {
-    height: 56,
-    backgroundColor: '#F8F9FA',
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    fontSize: 16,
-  },
-  loginButton: {
-    height: 56,
-    backgroundColor: COLORS.primary,
-    borderRadius: 12,
+  linkRow: {
+    flexDirection: 'row',
     justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 10,
-    elevation: 4,
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-  },
-  loginButtonText: {
-    color: COLORS.white,
-    fontSize: 18,
-    fontWeight: '700',
   },
   crashButton: {
-    height: 56,
-    justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 10,
+    paddingVertical: 8,
   },
   crashButtonText: {
-    color: COLORS.text.secondary,
-    fontSize: 14,
-    fontWeight: '500',
     textDecorationLine: 'underline',
   },
 });
