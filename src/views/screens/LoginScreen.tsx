@@ -11,6 +11,7 @@ import {
   ScrollView,
 } from 'react-native';
 import crashlytics from '@react-native-firebase/crashlytics';
+import Config from 'react-native-config';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '@config/colors.config';
 import { useNavigation } from '@react-navigation/native';
@@ -33,8 +34,9 @@ const LoginScreen = () => {
   const loading = useAppSelector(selectAuthLoading);
   const serverError = useAppSelector(selectAuthError);
 
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  // Dev convenience: prefilled from DEV_LOGIN_EMAIL / DEV_LOGIN_PASSWORD in the (git-ignored) env file.
+  const [email, setEmail] = useState(Config.DEV_LOGIN_EMAIL ?? '');
+  const [password, setPassword] = useState(Config.DEV_LOGIN_PASSWORD ?? '');
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
 
   // Clear any old error when this screen opens.
