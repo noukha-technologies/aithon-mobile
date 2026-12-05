@@ -7,7 +7,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -20,7 +19,7 @@ import { DocThumb, Segmented } from '@components/CareUI';
 import { useCare } from '@hooks/useCare';
 import { isVoiceServiceReady, LiveVoice, PendingAction, VoiceEvent } from '@api/voice/liveVoice';
 import { RootStackParamList } from '@navigation/types';
-import { buildRecords, CareRecord, CATEGORIES, formatDate, RecordType, TYPE_LABELS } from '@utils/care.format';
+import { buildRecords, CareRecord, formatDate, TYPE_LABELS } from '@utils/care.format';
 import { COLORS } from '@config/colors.config';
 import { TYPO } from '@config/typography.config';
 import { ms, ws } from '@config/measurements.config';
@@ -28,53 +27,6 @@ import { RADIUS, SPACING } from '@config/spacing.config';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Voice'>;
 type Lang = 'ta' | 'en';
-
-// Spoken words → record type / category. Tamil words caregivers are likely to say (open question 4 in the review).
-const TYPE_WORDS: [RegExp, RecordType][] = [
-  [/prescription|medicine|tablet|மருந்து|சீட்டு/i, 'prescription'],
-  [/discharge|டிஸ்சார்ஜ்/i, 'discharge'],
-  [/bill|பில்|கட்டணம்/i, 'bill'],
-  [/scan|x-?ray|mri|ct|ஸ்கேன்|எக்ஸ்/i, 'scan'],
-  [/test|report|lab|blood|சோதனை|ரிப்போர்ட்/i, 'test'],
-];
-const CATEGORY_WORDS: [RegExp, string][] = [
-  [/heart|cardiac|இதய/i, 'Heart'],
-  [/brain|nerve|neuro|stroke|மூளை|நரம்பு/i, 'Brain & Nerves'],
-  [/lung|breath|நுரையீரல்/i, 'Lungs'],
-  [/bone|joint|knee|எலும்பு|மூட்டு/i, 'Bones & Joints'],
-  [/kidney|சிறுநீரக/i, 'Kidney'],
-  [/sugar|diabet|சர்க்கரை/i, 'Diabetes'],
-  [/blood|இரத்த/i, 'Blood tests'],
-];
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-
-// Matches hospital, doctor, category, type and date; ties go to the newest record.
-const findRecords = (records: CareRecord[], query: string) => {
-  const q = query.toLowerCase();
-  const type = TYPE_WORDS.find(([re]) => re.test(q))?.[1];
-  const category = CATEGORY_WORDS.find(([re]) => re.test(q))?.[1] ?? CATEGORIES.find((c) => q.includes(c.toLowerCase()));
-  const month = MONTHS.findIndex((m) => q.includes(m));
-  const year = q.match(/20\d\d/)?.[0];
-  const scored = records
-    .map((r) => {
-      let score = 0;
-      if (type && r.type === type) score += 3;
-      if (category && r.category === category) score += 2;
-      if (q.includes(r.hospital.toLowerCase())) score += 3;
-      if (r.doctor && q.includes(r.doctor.toLowerCase().replace(/^dr\.?\s*/, ''))) score += 3;
-      const d = r.date ? new Date(r.date) : null;
-      if (d && month >= 0 && d.getMonth() === month) score += 2;
-      if (d && year && d.getFullYear() === Number(year)) score += 2;
-      if (r.note && q.split(/\s+/).some((w) => w.length > 3 && r.note!.toLowerCase().includes(w))) score += 1;
-      return { r, score };
-    })
-    .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score);
-  const top = scored[0]?.score ?? 0;
-  // "Hospital B bills" → every bill there; "latest prescription" → the newest one.
-  const best = scored.filter((x) => x.score === top).map((x) => x.r);
-  return type === 'bill' ? best : best.slice(0, 1);
-};
 
 type Msg = { role: 'user' | 'assistant'; text: string; done: boolean };
 
@@ -140,11 +92,11 @@ const VoiceScreen = ({ navigation }: Props) => {
   const [found, setFound] = useState<CareRecord[] | null>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [talking, setTalking] = useState(false);
-  const [text, setText] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   // Between the question and the first word of the answer: show a loader, and log how long it took.
   const [thinking, setThinking] = useState<null | 'thinking' | 'looking'>(null);
   const askedAt = useRef(0);
+  const chat = useRef<React.ElementRef<typeof ScrollView>>(null);
   const voice = useRef<LiveVoice | null>(null);
   const recordsRef = useRef(records);
   recordsRef.current = records;
@@ -252,21 +204,6 @@ const VoiceScreen = ({ navigation }: Props) => {
     return () => clearTimeout(t);
   }, [thinking]);
 
-  const submitTyped = () => {
-    const q = text.trim();
-    if (!q) return;
-    setText('');
-    if (status === 'live' && voice.current) {
-      setFound(null);
-      setMsgs((m) => [...m, { role: 'user', text: q, done: true }]);
-      startThinking();
-      voice.current.sendText(q);
-    } else {
-      setMsgs([{ role: 'user', text: q, done: true }]);
-      setFound(findRecords(records, q));
-    }
-  };
-
   const answer = (ok: boolean) => {
     if (!pending) return;
     if (ok) voice.current?.confirm(pending.action_id);
@@ -287,8 +224,8 @@ const VoiceScreen = ({ navigation }: Props) => {
       ? 'பேச அழுத்திப் பிடிக்கவும்'
       : 'Hold to speak'
     : ta
-    ? 'குரல் சேவை இல்லை · தட்டச்சு செய்யவும்'
-    : 'Voice offline · type instead';
+    ? 'குரல் சேவை இப்போது கிடைக்கவில்லை'
+    : 'Voice is offline right now';
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + SPACING.md, paddingBottom: insets.bottom + SPACING.lg }]}>
@@ -319,7 +256,13 @@ const VoiceScreen = ({ navigation }: Props) => {
       </AppText>
       </View>
 
-      <ScrollView style={styles.flex} contentContainerStyle={styles.chat}>
+      {/* Follows the conversation: new messages, the thinking loader and found records scroll into view. */}
+      <ScrollView
+        ref={chat}
+        style={styles.flex}
+        contentContainerStyle={styles.chat}
+        onContentSizeChange={() => chat.current?.scrollToEnd({ animated: true })}
+      >
         {msgs.map((m, i) => (
           <View key={i} style={[styles.bubble, m.role === 'user' ? styles.userBubble : styles.botBubble]}>
             {m.role === 'assistant' && <Volume2 size={ms(16)} color={COLORS.primary} />}
@@ -399,15 +342,6 @@ const VoiceScreen = ({ navigation }: Props) => {
         )}
       </ScrollView>
 
-      <TextInput
-        style={styles.input}
-        value={text}
-        onChangeText={setText}
-        placeholder={ta ? 'அல்லது இங்கே தட்டச்சு செய்யவும்' : 'Or type it here'}
-        placeholderTextColor={COLORS.placeholder}
-        returnKeyType="search"
-        onSubmitEditing={submitTyped}
-      />
       <View style={styles.micWrap}>
         {!talking && <View style={styles.halo} />}
         <PulseRings active={talking} />
@@ -482,16 +416,6 @@ const styles = StyleSheet.create({
   matchTitle: { ...TYPO.cardTitle, color: COLORS.text.primary },
   row: { flexDirection: 'row', gap: SPACING.sm },
   notice: { backgroundColor: COLORS.surfaceMuted, borderRadius: RADIUS.lg, padding: SPACING.md },
-  input: {
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADIUS.md,
-    paddingHorizontal: SPACING.md,
-    minHeight: ms(48),
-    color: COLORS.text.primary,
-    ...TYPO.body,
-  },
   // Room for the rings to grow (up to 2x the mic) without being clipped or pushing the layout.
   micWrap: { alignSelf: 'center', width: HALO_SIZE, height: HALO_SIZE, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   // Pale brand halo behind the idle mic.
