@@ -1,36 +1,30 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import careService from '@api/care/care.service';
-import { CareSession, MedicalDocument, Patient } from '@api/care/care.types';
+import { CareSession, MedicalDocument, Patient, ShareAction } from '@api/care/care.types';
 import { getErrorMessage } from '@api/auth/auth.service';
-import { useAppSelector } from '@redux/hooks';
-import { selectUser } from '@redux/slices/auth/auth.selector';
 import { buildRecords, CareRecord } from '@utils/care.format';
-import { loadStore, RecordStore, saveStore } from '@utils/recordStore';
 
 // One caregiver, one patient (the MVP scope). Screens read everything from here.
-// Files come from the backend; category / doctor / note / family / sharing history come from this phone.
+// The patient may be one you own or one whose family you were added to (patient.role).
 // ponytail: always picks the first patient and their latest session; add a switcher if a caregiver needs more.
 interface CareState {
   patient: Patient | null;
   session: CareSession | null;
   documents: MedicalDocument[];
   records: CareRecord[];
-  store: RecordStore;
+  isOwner: boolean;
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
-  updateStore: (fn: (s: RecordStore) => RecordStore) => void;
-  logShare: (text: string) => void;
+  logShare: (action: ShareAction, detail?: string) => void;
 }
 
 const CareContext = createContext<CareState | null>(null);
 
 export const CareProvider = ({ children }: { children: React.ReactNode }) => {
-  const userId = useAppSelector(selectUser)?.id ?? 'anonymous';
   const [patient, setPatient] = useState<Patient | null>(null);
   const [session, setSession] = useState<CareSession | null>(null);
   const [documents, setDocuments] = useState<MedicalDocument[]>([]);
-  const [store, setStore] = useState<RecordStore>(() => loadStore(userId));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,26 +50,29 @@ export const CareProvider = ({ children }: { children: React.ReactNode }) => {
     refresh();
   }, [refresh]);
 
-  const updateStore = useCallback(
-    (fn: (s: RecordStore) => RecordStore) =>
-      setStore((prev) => {
-        const next = fn(prev);
-        saveStore(userId, next);
-        return next;
-      }),
-    [userId],
-  );
-
+  // Every share is logged on the server (Flow-Review principle). Logging never blocks the share itself.
   const logShare = useCallback(
-    (text: string) => updateStore((s) => ({ ...s, log: [{ text, at: new Date().toISOString() }, ...s.log].slice(0, 50) })),
-    [updateStore],
+    (action: ShareAction, detail?: string) => {
+      if (patient) careService.logShare(patient.id, action, detail, session?.id).catch(() => {});
+    },
+    [patient, session],
   );
 
-  const records = useMemo(() => buildRecords(documents, store.meta), [documents, store.meta]);
+  const records = useMemo(() => buildRecords(documents), [documents]);
 
   return (
     <CareContext.Provider
-      value={{ patient, session, documents, records, store, loading, error, refresh, updateStore, logShare }}
+      value={{
+        patient,
+        session,
+        documents,
+        records,
+        isOwner: patient?.role !== 'helper',
+        loading,
+        error,
+        refresh,
+        logShare,
+      }}
     >
       {children}
     </CareContext.Provider>

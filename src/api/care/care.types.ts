@@ -11,6 +11,8 @@ export interface Patient {
   knownConditions: string[];
   allergies: string[];
   noKnownAllergies: boolean;
+  bloodGroup: string | null;
+  role: 'owner' | 'helper'; // the caller's role for this patient
 }
 
 export interface CreatePatientPayload {
@@ -21,6 +23,7 @@ export interface CreatePatientPayload {
   knownConditions?: string[];
   allergies?: string[];
   noKnownAllergies?: boolean;
+  bloodGroup?: string | null;
 }
 
 export type ChecklistStatus = 'pending' | 'found' | 'missing' | 'skipped';
@@ -56,7 +59,7 @@ export interface CareSession {
   checklist?: ChecklistItem[];
 }
 
-export type DocumentKind = 'prescription' | 'lab_report' | 'discharge_summary' | 'imaging' | 'other';
+export type DocumentKind = 'prescription' | 'lab_report' | 'discharge_summary' | 'imaging' | 'bill' | 'other';
 export type ProviderType = 'hospital' | 'lab' | 'clinic' | 'pharmacy' | 'other';
 export type DocumentStatus = 'uploaded' | 'processing' | 'extracted' | 'failed';
 
@@ -67,6 +70,13 @@ export interface MedicalDocument {
   source: 'scan' | 'pdf' | 'digital';
   provider: { name: string | null; type: ProviderType };
   docDate: string | null;
+  // Flow-Review record details. One record = several files sharing recordId, ordered by page.
+  recordId: string | null;
+  page: number | null;
+  category: string | null;
+  doctorName: string | null;
+  note: string | null;
+  addedBy: { id: string; name: string } | null;
   file: { name: string; mime: string; size: number };
   status: DocumentStatus;
   error: string | null;
@@ -188,4 +198,31 @@ export interface UploadPayload {
   providerName?: string;
   providerType?: ProviderType;
   docDate?: string;
+  recordId?: string;
+  page?: number;
+  category?: string;
+  doctorName?: string;
+  note?: string;
+}
+
+export interface FamilyMember {
+  userId: string;
+  name: string;
+  phone: string;
+  role: 'owner' | 'helper';
+  relation: string | null;
+  city: string | null;
+  addedAt: string;
+  isYou: boolean;
+}
+
+export type ShareAction = 'link_created' | 'qr_shown' | 'whatsapp_sent' | 'pdf_sent' | 'doctor_mode_opened' | 'other';
+
+export interface ShareEvent {
+  id: string;
+  action: ShareAction;
+  detail: string | null;
+  by: { id: string; name: string };
+  text: string; // ready to show, e.g. "Doctor Mode opened by Lakshmi"
+  at: string;
 }

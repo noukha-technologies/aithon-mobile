@@ -62,6 +62,7 @@ Read this first. Every feature decision gets checked against it.
 - **Mobile (this repo):** React Native 0.88 + TypeScript, Redux Toolkit + redux-persist, MMKV, React Navigation, axios, i18next. Login and sign-up are already wired to the backend.
   - API layer: `src/api/<feature>/<feature>.service.ts` + `.types.ts`. `src/api/interceptor.ts` adds the Bearer token and auto-refreshes on 401. Endpoint paths live in `src/enums/api.enums.ts`. Follow this pattern.
   - Design system: `docs/design/DESIGN_SYSTEM.md`, components: `docs/design/COMPONENTS.md`. Reuse these and don't invent new primitives.
+- **AI service:** `C:/Noukha/aithon-agent-service` (Python, Gemini). Extraction, clinician summary and the live voice agent. Dev URL goes in `VOICE_API_URL`.
 - **Backend:** `C:/Noukha/aithon-backend` (Express 5 + MongoDB, files stored in GridFS). The source of truth for the API is `docs/CAREBRIDGE_API.md` on branch `feature/carebridge-api`, which is not pushed to origin yet.
 - **API contract (readable copy):** `docs/design/carebridge-api.html`.
   - Base URLs: local `http://localhost:5000`, shared `https://hackathon-api.noukha.in`. Demo login: `demo@carebridge.app` / `carebridge-demo` (after the backend runs `npm run seed:demo`).
@@ -73,9 +74,9 @@ Read this first. Every feature decision gets checked against it.
 
 Black and white UI. **No AI extraction is shown**: the app files the originals and shows them. Allergies and conditions come from the profile.
 Tabs: **Home (F2-1) / Records (F1-1) / Add (F1-3) / Family (F3-3)**. Stack: **Folder (F1-2), Record (F1-4/F2-4), Emergency (F2-2), DoctorMode (F2-3), Voice (F4-2), Setup, Profile**.
-Data: `useCare()` in `src/hooks/useCare.tsx`. Files come from the backend (documents in one hidden session per patient). Category, doctor, note, bill type, multi-file grouping, blood group, family and sharing history are stored **on the phone only** (`src/utils/recordStore.ts`, MMKV per user) because the backend has no fields for them yet.
+Data: `useCare()` in `src/hooks/useCare.tsx`. Everything is on the backend: documents live in one hidden session per patient and carry the record details (`recordId`, `page`, `category`, `doctorName`, `note`, `kind: bill`, `addedBy`). Blood group is on the patient. Family (`/patients/:id/family`) and sharing history (`/patients/:id/share-log`) have their own endpoints. Login is **phone + password**; sign-up is name, phone, age, password. `patient.role` is `owner` or `helper`; helpers can't delete records or manage family.
 
-Known gaps vs the PDF: summary is shared as text + link, not a generated PDF. Voice uses the keyboard mic, not in-app speech-to-text, and there is no read-aloud. Pinch zoom works on iOS only. Doctor Mode doesn't keep the screen awake.
+Known gaps vs the PDF: summary is shared as text + link, not a generated PDF. Voice is live speech-to-speech with the Saathi agent in `aithon-agent-service` (`WS /v1/voice`, react-native-audio-api; see `docs/design/VOICE_API.md`); without `VOICE_API_URL` it falls back to typed search on the phone. Pinch zoom works on iOS only. Doctor Mode doesn't keep the screen awake.
 
 ## Agent guardrails
 

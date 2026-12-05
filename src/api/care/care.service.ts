@@ -12,7 +12,10 @@ import {
   Gap,
   History,
   MedicalDocument,
+  FamilyMember,
   Patient,
+  ShareAction,
+  ShareEvent,
   ShareLink,
   UploadPayload,
   Verification,
@@ -47,7 +50,7 @@ const careService = {
   uploadDocument: (sessionId: string, { uri, name, type, ...fields }: UploadPayload) => {
     const form = new FormData();
     form.append('file', { uri, name, type } as any);
-    Object.entries(fields).forEach(([k, v]) => v && form.append(k, v));
+    Object.entries(fields).forEach(([k, v]) => v != null && v !== '' && form.append(k, String(v)));
     return data<{ document: MedicalDocument }>(
       api.post(`${SESSIONS}/${sessionId}/documents`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
@@ -66,6 +69,19 @@ const careService = {
   verifyAll: (sessionId: string) => data(api.post(`${SESSIONS}/${sessionId}/facts/bulk-verify`, { all: true })),
   addFact: (sessionId: string, body: { type: FactType; data: FactData; date?: string; note?: string }) =>
     data<{ fact: Fact }>(api.post(`${SESSIONS}/${sessionId}/facts`, body)),
+
+  // Family (owner adds helpers by phone; helpers must have signed up already).
+  listFamily: (patientId: string) =>
+    data<{ family: FamilyMember[] }>(api.get(`${PATIENTS}/${patientId}/family`)).then((d) => d.family),
+  addFamilyMember: (patientId: string, body: { phone: string; relation?: string; city?: string }) =>
+    data<{ member: FamilyMember }>(api.post(`${PATIENTS}/${patientId}/family`, body)).then((d) => d.member),
+  removeFamilyMember: (patientId: string, userId: string) => api.delete(`${PATIENTS}/${patientId}/family/${userId}`),
+
+  // Sharing history. The server logs link_created itself.
+  listShareLog: (patientId: string) =>
+    data<{ events: ShareEvent[] }>(api.get(`${PATIENTS}/${patientId}/share-log`)).then((d) => d.events),
+  logShare: (patientId: string, action: ShareAction, detail?: string, sessionId?: string) =>
+    api.post(`${PATIENTS}/${patientId}/share-log`, { action, detail, sessionId }),
 
   createShare: (sessionId: string, ttlHours = 48) =>
     data<ShareLink>(api.post(`${SESSIONS}/${sessionId}/share`, { ttlHours })),
