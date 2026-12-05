@@ -120,7 +120,7 @@ const VoiceScreen = ({ navigation }: Props) => {
             if (Array.isArray(docs)) {
               const ids = docs.map((d: { id?: string }) => d.id).filter(Boolean) as string[];
               const matched = recordsForDocs(ids);
-              setFound(matched.length ? matched : buildRecords(docs, {}));
+              setFound(matched.length ? matched : buildRecords(docs));
             }
           }
           break;
