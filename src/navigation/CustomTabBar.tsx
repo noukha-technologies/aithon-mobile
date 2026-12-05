@@ -9,17 +9,7 @@ import {
 import AppText from "@views/components/AppText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-// ICONS
-import {
-  ActiveHomeIcon,
-  InActiveHomeIcon,
-  ActiveChatIcon,
-  InActiveChatIcon,
-  ActivePostIcon,
-  InActivePostIcon,
-  ActiveProfileIcon,
-  InActiveProfileIcon
-} from "@assets/images/svg/svg_index";
+import { Camera, FolderOpen, House, QrCode } from "lucide-react-native";
 
 import { COLORS } from "@config/colors.config";
 import { useBottomTab } from "./BottomBarContext";
@@ -54,19 +44,7 @@ const CustomTabBar = ({ state, descriptors, navigation }: Props) => {
     ]).start();
   }, [isTabBarVisible, translateY, opacity]);
 
-  const inactiveIcons: any = {
-    Home: InActiveHomeIcon,
-    Chats: InActiveChatIcon,
-    Posts: InActivePostIcon,
-    Profile: InActiveProfileIcon,
-  };
-
-  const activeIcons: any = {
-    Home: ActiveHomeIcon,
-    Chats: ActiveChatIcon,
-    Posts: ActivePostIcon,
-    Profile: ActiveProfileIcon,
-  };
+  const icons: any = { Home: House, Records: FolderOpen, Add: Camera, Share: QrCode };
 
   return (
     <Animated.View
@@ -95,9 +73,7 @@ const CustomTabBar = ({ state, descriptors, navigation }: Props) => {
             }
           };
 
-          const IconComponent = isFocused
-            ? activeIcons[route.name]
-            : inactiveIcons[route.name];
+          const IconComponent = icons[route.name];
 
           return (
             <TouchableOpacity
@@ -111,7 +87,7 @@ const CustomTabBar = ({ state, descriptors, navigation }: Props) => {
 
               <View style={styles.contentContainer}>
                 <View style={styles.iconWrapper}>
-                  {IconComponent && <IconComponent width={24} height={24} />}
+                  {IconComponent && <IconComponent size={24} color={isFocused ? COLORS.primary : COLORS.text.secondary} />}
                 </View>
 
                 <AppText style={[

@@ -7,9 +7,16 @@ import { RootStackParamList, BottomTabParamList } from "./types";
 import LoginScreen from "@views/screens/LoginScreen";
 import RegisterScreen from "@views/screens/RegisterScreen";
 import HomeScreen from "@views/screens/HomeScreen";
-import ChatsScreen from "@views/screens/ChatsScreen";
-import PostsScreen from "@views/screens/PostsScreen";
+import RecordsScreen from "@views/screens/RecordsScreen";
+import AddRecordScreen from "@views/screens/AddRecordScreen";
+import ShareScreen from "@views/screens/ShareScreen";
+import SetupScreen from "@views/screens/SetupScreen";
+import FolderScreen from "@views/screens/FolderScreen";
+import DocumentScreen from "@views/screens/DocumentScreen";
+import SummaryScreen from "@views/screens/SummaryScreen";
+import DoctorModeScreen from "@views/screens/DoctorModeScreen";
 import ProfileScreen from "@views/screens/ProfileScreen";
+import { CareProvider, useCare } from "@hooks/useCare";
 import CustomTabBar from "./CustomTabBar";
 import { BottomTabProvider } from "./BottomBarContext";
 import { useAppDispatch, useAppSelector } from "@redux/hooks";
@@ -29,14 +36,44 @@ const TabNavigator = () => {
       screenOptions={{ headerShown: false }}
     >
       <Tab.Screen name="Home" component={HomeScreen} />
-      <Tab.Screen name="Chats" component={ChatsScreen} />
-      <Tab.Screen name="Posts" component={PostsScreen} />
-      <Tab.Screen name="Profile" component={ProfileScreen} />
+      <Tab.Screen name="Records" component={RecordsScreen} />
+      <Tab.Screen name="Add" component={AddRecordScreen} />
+      <Tab.Screen name="Share" component={ShareScreen} />
     </Tab.Navigator>
   );
 };
 
 import { navigationRef } from "./RootNavigation";
+
+// Logged in: first run goes to Setup until there is a patient and a care session.
+const CareStack = () => {
+  const { patient, session, loading, error } = useCare();
+  if (loading && !patient) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+        <ActivityIndicator color={COLORS.primary} />
+      </View>
+    );
+  }
+  const needsSetup = !error && (!patient || !session);
+  return (
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      {needsSetup ? (
+        <Stack.Screen name="Setup" component={SetupScreen} />
+      ) : (
+        <>
+          <Stack.Screen name="Main" component={TabNavigator} />
+          <Stack.Screen name="Folder" component={FolderScreen} />
+          <Stack.Screen name="Document" component={DocumentScreen} />
+          <Stack.Screen name="Summary" component={SummaryScreen} />
+          <Stack.Screen name="DoctorMode" component={DoctorModeScreen} options={{ gestureEnabled: false }} />
+          <Stack.Screen name="Setup" component={SetupScreen} />
+          <Stack.Screen name="Profile" component={ProfileScreen} />
+        </>
+      )}
+    </Stack.Navigator>
+  );
+};
 
 export default function AppNavigator() {
   const isLoggedIn = useAppSelector(selectIsLoggedIn);
@@ -53,16 +90,16 @@ export default function AppNavigator() {
   return (
     <BottomTabProvider>
       <NavigationContainer ref={navigationRef}>
-        <Stack.Navigator screenOptions={{ headerShown: false }}>
-          {isLoggedIn ? (
-            <Stack.Screen name="Main" component={TabNavigator} />
-          ) : (
-            <>
-              <Stack.Screen name="Login" component={LoginScreen} />
-              <Stack.Screen name="Register" component={RegisterScreen} />
-            </>
-          )}
-        </Stack.Navigator>
+        {isLoggedIn ? (
+          <CareProvider>
+            <CareStack />
+          </CareProvider>
+        ) : (
+          <Stack.Navigator screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="Login" component={LoginScreen} />
+            <Stack.Screen name="Register" component={RegisterScreen} />
+          </Stack.Navigator>
+        )}
       </NavigationContainer>
     </BottomTabProvider>
   );

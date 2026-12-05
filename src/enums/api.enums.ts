@@ -7,6 +7,11 @@ export const API_ENDPOINTS = {
     LOGOUT: '/auth/logout',
     ME: '/auth/me',
   },
+  PATIENTS: '/patients',
+  SESSIONS: '/sessions',
+  DOCUMENTS: '/documents',
+  FACTS: '/facts',
+  SHARE: '/share',
 };
 
 // Auth endpoints that must NOT get an Authorization header or trigger a token refresh.
