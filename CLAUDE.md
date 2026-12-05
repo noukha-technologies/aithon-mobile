@@ -73,7 +73,7 @@ Read this first. Every feature decision gets checked against it.
 
 Black and white UI. **No AI extraction is shown**: the app files the originals and shows them. Allergies and conditions come from the profile.
 Tabs: **Home (F2-1) / Records (F1-1) / Add (F1-3) / Family (F3-3)**. Stack: **Folder (F1-2), Record (F1-4/F2-4), Emergency (F2-2), DoctorMode (F2-3), Voice (F4-2), Setup, Profile**.
-Data: `useCare()` in `src/hooks/useCare.tsx`. Files come from the backend (documents in one hidden session per patient). Category, doctor, note, bill type, multi-file grouping, blood group, family and sharing history are stored **on the phone only** (`src/utils/recordStore.ts`, MMKV per user) because the backend has no fields for them yet.
+Data: `useCare()` in `src/hooks/useCare.tsx`. Everything is on the backend: documents live in one hidden session per patient and carry the record details (`recordId`, `page`, `category`, `doctorName`, `note`, `kind: bill`, `addedBy`). Blood group is on the patient. Family (`/patients/:id/family`) and sharing history (`/patients/:id/share-log`) have their own endpoints. Login is **phone + password**; sign-up is name, phone, age, password. `patient.role` is `owner` or `helper`; helpers can't delete records or manage family.
 
 Known gaps vs the PDF: summary is shared as text + link, not a generated PDF. Voice records audio (hold to speak, react-native-nitro-sound) and sends it to the AI voice service per `docs/design/VOICE_API.md`; until `VOICE_API_URL` is set it falls back to typing or the keyboard mic, with no read-aloud. Pinch zoom works on iOS only. Doctor Mode doesn't keep the screen awake.
 

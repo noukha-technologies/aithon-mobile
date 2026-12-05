@@ -1,5 +1,5 @@
 import { DocumentKind, MedicalDocument, Patient } from '@api/care/care.types';
-import { DocMeta, RecordType } from './recordStore';
+export type RecordType = 'prescription' | 'test' | 'scan' | 'discharge' | 'bill';
 
 // Category and type lists from Flow-Review v0.2, F1-3.
 export const CATEGORIES = [
@@ -21,13 +21,12 @@ export const TYPE_LABELS: Record<RecordType, string> = {
   bill: 'Bill',
 };
 
-// Backend has no "bill" kind; bills go up as "other" and the type lives on the phone.
 export const TYPE_TO_KIND: Record<RecordType, DocumentKind> = {
   prescription: 'prescription',
   test: 'lab_report',
   scan: 'imaging',
   discharge: 'discharge_summary',
-  bill: 'other',
+  bill: 'bill',
 };
 
 const KIND_TO_TYPE: Record<DocumentKind, RecordType> = {
@@ -35,6 +34,7 @@ const KIND_TO_TYPE: Record<DocumentKind, RecordType> = {
   lab_report: 'test',
   imaging: 'scan',
   discharge_summary: 'discharge',
+  bill: 'bill',
   other: 'prescription',
 };
 
@@ -55,11 +55,11 @@ export interface CareRecord {
   files: MedicalDocument[];
 }
 
-export const buildRecords = (documents: MedicalDocument[], meta: Record<string, DocMeta>): CareRecord[] => {
+// Files uploaded together share a recordId; older uploads without one stand alone.
+export const buildRecords = (documents: MedicalDocument[]): CareRecord[] => {
   const byId = new Map<string, CareRecord>();
   for (const d of documents) {
-    const m = meta[d.id];
-    const id = m?.recordId ?? d.id;
+    const id = d.recordId ?? d.id;
     const rec = byId.get(id);
     if (rec) {
       rec.files.push(d);
@@ -67,19 +67,19 @@ export const buildRecords = (documents: MedicalDocument[], meta: Record<string, 
     }
     byId.set(id, {
       id,
-      type: m?.type ?? KIND_TO_TYPE[d.kind],
-      category: m?.category ?? 'General',
+      type: KIND_TO_TYPE[d.kind] ?? 'prescription',
+      category: d.category ?? 'General',
       hospital: d.provider.name || UNKNOWN_HOSPITAL,
-      doctor: m?.doctor ?? null,
+      doctor: d.doctorName ?? null,
       date: d.docDate,
-      note: m?.note ?? null,
-      addedBy: m?.addedBy ?? null,
+      note: d.note ?? null,
+      addedBy: d.addedBy?.name?.split(' ')[0] ?? null,
       createdAt: d.createdAt,
       files: [d],
     });
   }
   const records = [...byId.values()];
-  records.forEach((r) => r.files.sort((a, b) => (meta[a.id]?.page ?? 0) - (meta[b.id]?.page ?? 0)));
+  records.forEach((r) => r.files.sort((a, b) => (a.page ?? 0) - (b.page ?? 0)));
   return records.sort((a, b) => (b.date ?? b.createdAt).localeCompare(a.date ?? a.createdAt));
 };
 

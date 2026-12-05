@@ -24,8 +24,8 @@ import { selectAuthError, selectAuthLoading } from '@redux/slices/auth/auth.sele
 import AppInput from '@views/components/AppInput';
 import AppButton from '@views/components/AppButton';
 import AppText from '@views/components/AppText';
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import PhoneNumberInput, { PhoneNumberValue } from '@views/components/PhoneNumberInput';
+import { isIndianMobile, toE164 } from '@utils/phone';
 
 const LoginScreen = () => {
   const insets = useSafeAreaInsets();
@@ -34,10 +34,10 @@ const LoginScreen = () => {
   const loading = useAppSelector(selectAuthLoading);
   const serverError = useAppSelector(selectAuthError);
 
-  // Dev convenience: prefilled from DEV_LOGIN_EMAIL / DEV_LOGIN_PASSWORD in the (git-ignored) env file.
-  const [email, setEmail] = useState(Config.DEV_LOGIN_EMAIL ?? '');
+  // Dev convenience: prefilled from DEV_LOGIN_PHONE / DEV_LOGIN_PASSWORD in the (git-ignored) env file.
+  const [phone, setPhone] = useState<PhoneNumberValue>({ countryCode: '+91', number: Config.DEV_LOGIN_PHONE ?? '' });
   const [password, setPassword] = useState(Config.DEV_LOGIN_PASSWORD ?? '');
-  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+  const [errors, setErrors] = useState<{ phone?: string; password?: string }>({});
 
   // Clear any old error when this screen opens.
   useEffect(() => {
@@ -46,14 +46,14 @@ const LoginScreen = () => {
 
   const handleLogin = () => {
     const next: typeof errors = {};
-    if (!EMAIL_RE.test(email.trim())) next.email = 'Enter a valid email';
+    if (!isIndianMobile(phone.number)) next.phone = 'Enter a 10 digit mobile number';
     if (!password) next.password = 'Enter your password';
     setErrors(next);
     if (Object.keys(next).length) return;
 
     Keyboard.dismiss();
     // On success the navigator switches to 'Main' because the user is now set.
-    dispatch(login({ email, password }));
+    dispatch(login({ phone: toE164(phone), password }));
   };
 
   const testCrash = () => {
@@ -86,15 +86,11 @@ const LoginScreen = () => {
         </View>
 
         <View style={styles.form}>
-          <AppInput
-            label="Email"
-            placeholder="Enter your email"
-            value={email}
-            onChangeText={(v) => { setEmail(v); setErrors((e) => ({ ...e, email: undefined })); }}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-            error={errors.email}
+          <PhoneNumberInput
+            label="Mobile number"
+            value={phone}
+            onChange={(v) => { setPhone(v); setErrors((e) => ({ ...e, phone: undefined })); }}
+            error={errors.phone}
           />
 
           <AppInput

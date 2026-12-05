@@ -21,10 +21,10 @@ import { selectAuthError, selectAuthLoading } from '@redux/slices/auth/auth.sele
 import AppInput from '@views/components/AppInput';
 import AppButton from '@views/components/AppButton';
 import AppText from '@views/components/AppText';
+import PhoneNumberInput, { PhoneNumberValue } from '@views/components/PhoneNumberInput';
+import { isIndianMobile, toE164 } from '@utils/phone';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-type FieldErrors = { name?: string; email?: string; password?: string; confirm?: string };
+type FieldErrors = { name?: string; phone?: string; age?: string; password?: string; confirm?: string };
 
 const RegisterScreen = () => {
   const insets = useSafeAreaInsets();
@@ -34,7 +34,8 @@ const RegisterScreen = () => {
   const serverError = useAppSelector(selectAuthError);
 
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState<PhoneNumberValue>({ countryCode: '+91', number: '' });
+  const [age, setAge] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -50,7 +51,9 @@ const RegisterScreen = () => {
   const handleRegister = () => {
     const next: FieldErrors = {};
     if (!name.trim()) next.name = 'Enter your name';
-    if (!EMAIL_RE.test(email.trim())) next.email = 'Enter a valid email';
+    if (!isIndianMobile(phone.number)) next.phone = 'Enter a 10 digit mobile number';
+    const ageNum = Number(age);
+    if (!Number.isInteger(ageNum) || ageNum < 13 || ageNum > 120) next.age = 'Enter an age from 13 to 120';
     if (password.length < 8 || password.length > 72) next.password = 'Use 8 to 72 characters';
     if (confirm !== password) next.confirm = 'Passwords do not match';
     setErrors(next);
@@ -58,7 +61,7 @@ const RegisterScreen = () => {
 
     Keyboard.dismiss();
     // On success the user is logged in and the navigator switches to 'Main'.
-    dispatch(register({ name, email, password }));
+    dispatch(register({ name, phone: toE164(phone), age: Number(age), password }));
   };
 
   return (
@@ -88,15 +91,20 @@ const RegisterScreen = () => {
             autoComplete="name"
             error={errors.name}
           />
+          <PhoneNumberInput
+            label="Mobile number"
+            value={phone}
+            onChange={(v) => { setPhone(v); clearField('phone'); }}
+            error={errors.phone}
+          />
           <AppInput
-            label="Email"
-            placeholder="Enter your email"
-            value={email}
-            onChangeText={(v) => { setEmail(v); clearField('email'); }}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-            error={errors.email}
+            label="Age"
+            placeholder="e.g. 34"
+            value={age}
+            onChangeText={(v) => { setAge(v.replace(/\D/g, '')); clearField('age'); }}
+            keyboardType="number-pad"
+            maxLength={3}
+            error={errors.age}
           />
           <AppInput
             label="Password"

@@ -14,11 +14,8 @@ import { Chip, Chips, Screen, SectionTitle } from '@components/CareUI';
 import careService from '@api/care/care.service';
 import { getErrorMessage } from '@api/auth/auth.service';
 import { useCare } from '@hooks/useCare';
-import { useAppSelector } from '@redux/hooks';
-import { selectUser } from '@redux/slices/auth/auth.selector';
 import { BottomTabParamList } from '@navigation/types';
-import { CATEGORIES, TYPE_LABELS, TYPE_TO_KIND, UNKNOWN_HOSPITAL } from '@utils/care.format';
-import { RecordType } from '@utils/recordStore';
+import { CATEGORIES, RecordType, TYPE_LABELS, TYPE_TO_KIND, UNKNOWN_HOSPITAL } from '@utils/care.format';
 import { COLORS } from '@config/colors.config';
 import { FONT_SIZES } from '@config/typography.config';
 import { RADIUS, SPACING } from '@config/spacing.config';
@@ -35,8 +32,7 @@ const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
 // F1-3 Add record: several photos + PDFs at once; pick category, type, hospital, doctor, date; optional note.
 // No AI extraction is shown: the app files and shows originals.
 const AddRecordScreen = ({ route, navigation }: Props) => {
-  const user = useAppSelector(selectUser);
-  const { session, records, refresh, updateStore } = useCare();
+  const { session, records, refresh } = useCare();
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [category, setCategory] = useState('General');
   const [otherCategory, setOtherCategory] = useState<string | null>(null);
@@ -133,29 +129,19 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
     let done = 0;
     try {
       for (const [page, f] of files.entries()) {
-        const doc = await careService.uploadDocument(session.id, {
+        await careService.uploadDocument(session.id, {
           ...f,
           kind: TYPE_TO_KIND[type],
           source: f.type === 'application/pdf' ? 'pdf' : 'scan',
           providerName: hospitalName,
           providerType: type === 'test' ? 'lab' : 'hospital',
           docDate: date?.toISOString(),
+          recordId,
+          page,
+          category: finalCategory,
+          doctorName: doctorName || undefined,
+          note: note.trim() || undefined,
         });
-        updateStore((s) => ({
-          ...s,
-          meta: {
-            ...s.meta,
-            [doc.id]: {
-              recordId,
-              page,
-              type,
-              category: finalCategory,
-              doctor: doctorName || null,
-              note: note.trim() || null,
-              addedBy: user?.name?.split(' ')[0] ?? null,
-            },
-          },
-        }));
         done++;
       }
       setFiles([]);

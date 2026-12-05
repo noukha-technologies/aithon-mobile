@@ -16,7 +16,7 @@ import { RADIUS, SPACING } from '@config/spacing.config';
 const HomeScreen = () => {
   const nav = useAppNavigation();
   const user = useAppSelector(selectUser);
-  const { patient, records, store, loading, error, refresh } = useCare();
+  const { patient, records, loading, error, refresh } = useCare();
 
   if (!patient) {
     return (
@@ -78,7 +78,7 @@ const HomeScreen = () => {
           </View>
           <View style={styles.flex}>
             <AppText bold size={FONT_SIZES.md}>
-              {patientLine(patient, store.bloodGroup) || 'Patient'}
+              {patientLine(patient, patient.bloodGroup) || 'Patient'}
             </AppText>
             <AppText variant="secondary" size={FONT_SIZES.sm}>
               ABHA: not linked (simulated)
