@@ -2,7 +2,6 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { View, StyleSheet, Animated, Platform, TouchableOpacity, DeviceEventEmitter } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
-import { COLORS } from '@config/colors.config';
 import AppText from './AppText';
 
 export const NetworkBanner = () => {

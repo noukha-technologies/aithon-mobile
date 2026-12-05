@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Image, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Image, PermissionsAndroid, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { ImagePickerResponse, launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { errorCodes, isErrorWithCode, pick, types } from '@react-native-documents/picker';
@@ -70,6 +70,17 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
       type: a.type || 'image/jpeg',
     }));
     setFiles((f) => [...f, ...picked]);
+  };
+
+  // The manifest declares CAMERA, so Android needs it granted before the image picker can open the camera.
+  const openCamera = async () => {
+    if (Platform.OS === 'android') {
+      const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA);
+      if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+        return Toast.show({ type: 'error', text1: 'Allow camera access in Settings to scan records' });
+      }
+    }
+    launchCamera(PICK_OPTIONS, onPhotos);
   };
 
   const pickPdf = async () => {
@@ -186,7 +197,7 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
         </TouchableOpacity>
       </View>
       <View style={styles.row}>
-        <AppButton label="Camera" variant="outline" size="sm" style={styles.flex} onPress={() => launchCamera(PICK_OPTIONS, onPhotos)} />
+        <AppButton label="Camera" variant="outline" size="sm" style={styles.flex} onPress={openCamera} />
         <AppButton
           label="Gallery"
           variant="outline"

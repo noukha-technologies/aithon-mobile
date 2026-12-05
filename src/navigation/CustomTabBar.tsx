@@ -3,7 +3,6 @@ import {
   View,
   TouchableOpacity,
   StyleSheet,
-  Platform,
   Animated,
 } from "react-native";
 import AppText from "@views/components/AppText";
@@ -20,7 +19,7 @@ interface Props {
   navigation: any;
 }
 
-const CustomTabBar = ({ state, descriptors, navigation }: Props) => {
+const CustomTabBar = ({ state, navigation }: Props) => {
   const insets = useSafeAreaInsets();
   const { isTabBarVisible } = useBottomTab();
 

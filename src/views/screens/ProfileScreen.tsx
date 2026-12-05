@@ -14,14 +14,12 @@ import AppText from '@views/components/AppText';
 import { useAppSelector, useAppDispatch } from '@redux/hooks';
 import { selectUser } from '@redux/slices/auth/auth.selector';
 import { logout } from '@redux/slices/auth/auth.thunk';
-import { useNavigation } from '@react-navigation/native';
 import { useFcmToken } from '@hooks/getFcmToken';
 
 const ProfileScreen = () => {
   const insets = useSafeAreaInsets();
   const user = useAppSelector(selectUser);
   const dispatch = useAppDispatch();
-  const navigation = useNavigation();
   const { t, i18n } = useTranslation();
 
   const changeLanguage = (lng: string) => {
