@@ -59,7 +59,7 @@ const CareStack = () => {
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       {needsSetup ? (
-        <Stack.Screen name="Setup" component={SetupScreen} />
+        <Stack.Screen name="Onboarding" component={SetupScreen} />
       ) : (
         <>
           <Stack.Screen name="Main" component={TabNavigator} />

@@ -27,12 +27,14 @@ export const CareProvider = ({ children }: { children: React.ReactNode }) => {
 
   const refresh = useCallback(async () => {
     try {
+      // Fetch everything first, then set state together, so the navigator never sees "patient but no session".
       const [p] = await careService.listPatients();
-      setPatient(p || null);
       const sessions = p ? await careService.listSessions(p.id) : [];
       const s = sessions[0] || null;
+      const h = s ? await careService.getHistory(s.id) : null;
+      setPatient(p || null);
       setSession(s);
-      setHistory(s ? await careService.getHistory(s.id) : null);
+      setHistory(h);
       setError(null);
     } catch (e) {
       setError(getErrorMessage(e, 'Could not load records'));
