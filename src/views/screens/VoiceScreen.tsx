@@ -92,8 +92,13 @@ const VoiceScreen = ({ navigation }: Props) => {
   // One live session per screen visit and language; closed when the screen closes.
   useEffect(() => {
     if (!isVoiceServiceReady) return;
+    // New language = fresh conversation: drop the old one's bubbles, cards and pending action.
     setStatus('connecting');
     setMsgs([]);
+    setFound(null);
+    setPending(null);
+    setNotice(null);
+    setTalking(false);
     const live = new LiveVoice((e: VoiceEvent) => {
       switch (e.type) {
         case 'ready':
