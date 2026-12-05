@@ -34,7 +34,8 @@ const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
 const AddRecordScreen = ({ route, navigation }: Props) => {
   const { session, records, refresh } = useCare();
   const [files, setFiles] = useState<PickedFile[]>([]);
-  const [category, setCategory] = useState('General');
+  // '' = Auto: the backend fills the category (and doctor, if left empty) from the AI once it reads the file.
+  const [category, setCategory] = useState('');
   const [otherCategory, setOtherCategory] = useState<string | null>(null);
   const [type, setType] = useState<RecordType>('prescription');
   const [hospital, setHospital] = useState('');
@@ -116,7 +117,7 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
     }
   };
 
-  const finalCategory = otherCategory?.trim() || category;
+  const finalCategory = otherCategory?.trim() || category || undefined;
   const hospitalName = hospital.trim();
   const doctorName = doctor.trim();
   const target = [hospitalName, doctorName].filter(Boolean).join(' › ');
@@ -219,6 +220,14 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
 
       <SectionTitle>Category (body area)</SectionTitle>
       <Chips>
+        <Chip
+          label="Auto"
+          selected={otherCategory === null && category === ''}
+          onPress={() => {
+            setCategory('');
+            setOtherCategory(null);
+          }}
+        />
         {CATEGORIES.map((c) => (
           <Chip
             key={c}
@@ -234,6 +243,13 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
       </Chips>
       {otherCategory !== null && (
         <AppInput placeholder="e.g. Eyes" value={otherCategory} onChangeText={setOtherCategory} autoFocus />
+      )}
+      {otherCategory === null && category === '' && (
+        <AppText variant="secondary" size={FONT_SIZES.xs}>
+          {type === 'bill'
+            ? 'Bills are not read automatically, so they are filed under General. Pick a category to file it elsewhere.'
+            : 'Detected from the document once it is read, usually within a minute. Doctor too, if you leave it empty.'}
+        </AppText>
       )}
 
       <SectionTitle>Record type</SectionTitle>
