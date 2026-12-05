@@ -1,12 +1,14 @@
-import React, { useRef, useState } from 'react';
-import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, PermissionsAndroid, Platform, Pressable, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import Sound from 'react-native-nitro-sound';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Mic, X } from 'lucide-react-native';
+import { Mic, Play, Volume2, X } from 'lucide-react-native';
 import AppButton from '@components/AppButton';
 import AppText from '@components/AppText';
 import { DocThumb, Segmented } from '@components/CareUI';
 import { useCare } from '@hooks/useCare';
+import voiceService, { isVoiceServiceReady, VoiceAnswer } from '@api/voice/voice.service';
 import { RootStackParamList } from '@navigation/types';
 import { CareRecord, CATEGORIES, formatDate, TYPE_LABELS } from '@utils/care.format';
 import { RecordType } from '@utils/recordStore';
@@ -64,17 +66,108 @@ const findRecords = (records: CareRecord[], query: string) => {
   return type === 'bill' ? best : best.slice(0, 1);
 };
 
-// F4-2 Voice agent: Tamil / English; matches hospital, doctor, category, date.
-// ponytail: speech comes from the keyboard's mic (Gboard voice typing handles Tamil); in-app speech-to-text
-// and read-aloud need @react-native-voice/voice + a TTS module.
+// F4-2 Voice agent: Tamil / English; matches hospital, doctor, category, date; reads the result aloud.
+// Hold to speak records audio and sends it to the AI voice service (src/api/voice). Until VOICE_API_URL is set
+// the recording still works (and can be played back) and search falls back to typing / the keyboard mic.
 const VoiceScreen = ({ navigation }: Props) => {
   const insets = useSafeAreaInsets();
-  const { records } = useCare();
+  const { records, session } = useCare();
   const [lang, setLang] = useState<Lang>('en');
   const [text, setText] = useState('');
   const [asked, setAsked] = useState('');
+  const [recording, setRecording] = useState(false);
+  const [secs, setSecs] = useState(0);
+  const [clip, setClip] = useState<{ path: string; secs: number } | null>(null);
+  const [sending, setSending] = useState(false);
+  const [reply, setReply] = useState<VoiceAnswer | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const input = useRef<React.ElementRef<typeof TextInput>>(null);
+  const starting = useRef<Promise<boolean> | null>(null);
   const results = asked ? findRecords(records, asked) : [];
+  const ta = lang === 'ta';
+
+  // Stop anything still running when the screen closes.
+  useEffect(
+    () => () => {
+      Sound.stopRecorder().catch(() => {});
+      Sound.stopPlayer().catch(() => {});
+      Sound.removeRecordBackListener();
+    },
+    [],
+  );
+
+  const micAllowed = async () => {
+    if (Platform.OS !== 'android') return true; // iOS asks on first use (NSMicrophoneUsageDescription)
+    const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+    return granted === PermissionsAndroid.RESULTS.GRANTED;
+  };
+
+  const startRecording = () => {
+    setNotice(null);
+    starting.current = (async () => {
+      if (!(await micAllowed())) {
+        setNotice(ta ? 'மைக் அனுமதி தேவை' : 'Microphone permission is needed to speak.');
+        return false;
+      }
+      await Sound.stopPlayer().catch(() => {});
+      setSecs(0);
+      Sound.addRecordBackListener((e) => setSecs(e.currentPosition / 1000));
+      await Sound.startRecorder();
+      setRecording(true);
+      return true;
+    })().catch(() => {
+      setNotice('Could not start recording.');
+      return false;
+    });
+  };
+
+  const stopRecording = async () => {
+    if (!(await starting.current)) return;
+    starting.current = null;
+    const path = await Sound.stopRecorder();
+    Sound.removeRecordBackListener();
+    setRecording(false);
+    if (secs < 0.7) {
+      setNotice(ta ? 'பேசும்போது பொத்தானை அழுத்திப் பிடிக்கவும்' : 'Hold the button while you speak.');
+      return;
+    }
+    setClip({ path, secs });
+    if (!isVoiceServiceReady) {
+      setNotice(
+        ta
+          ? 'குரல் சேவை இன்னும் இணைக்கப்படவில்லை. இப்போதைக்கு தட்டச்சு செய்யவும் அல்லது கீபோர்டு மைக்கைப் பயன்படுத்தவும்.'
+          : 'Voice service is not connected yet. Your recording works; for now, type or use the keyboard mic.',
+      );
+      return;
+    }
+    setSending(true);
+    try {
+      const answer = await voiceService.ask(path, lang, session?.id);
+      setAsked(answer.transcript?.trim() ?? '');
+      setReply(answer);
+      if (answer.replyAudioUrl) await Sound.startPlayer(answer.replyAudioUrl);
+    } catch {
+      setNotice(ta ? 'புரியவில்லை, மீண்டும் முயற்சிக்கவும்' : 'Could not understand that. Try again or type it.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const submitTyped = () => {
+    setAsked(text.trim());
+    setReply(null);
+    setText('');
+  };
+
+  const micLabel = recording
+    ? `${ta ? 'கேட்கிறது' : 'Listening'}… ${Sound.mmss(Math.floor(secs))}`
+    : sending
+    ? ta
+      ? 'தேடுகிறது…'
+      : 'Finding…'
+    : ta
+    ? 'பேச அழுத்திப் பிடிக்கவும்'
+    : 'Hold to speak';
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + SPACING.md, paddingBottom: insets.bottom + SPACING.lg }]}>
@@ -95,10 +188,10 @@ const VoiceScreen = ({ navigation }: Props) => {
       </View>
 
       <AppText bold size={FONT_SIZES.xl}>
-        {lang === 'ta' ? 'பதிவைக் கேளுங்கள்' : 'Ask for a record'}
+        {ta ? 'பதிவைக் கேளுங்கள்' : 'Ask for a record'}
       </AppText>
       <AppText variant="secondary" size={FONT_SIZES.sm}>
-        {lang === 'ta'
+        {ta
           ? 'உதாரணம்: “கடைசி டிஸ்சார்ஜ்” · “புதிய மருந்து சீட்டு” · “Hospital B பில்”'
           : 'Try: “Last discharge summary” · “Latest prescription” · “Hospital B bills”'}
       </AppText>
@@ -112,7 +205,9 @@ const VoiceScreen = ({ navigation }: Props) => {
       {!!asked && (
         <View style={styles.result}>
           <AppText variant="secondary" size={FONT_SIZES.xs}>
-            {results.length ? `Found ${results.length} record${results.length > 1 ? 's' : ''}` : 'No matching record. Try the hospital, doctor or type.'}
+            {results.length
+              ? `Found ${results.length} record${results.length > 1 ? 's' : ''}`
+              : 'No matching record. Try the hospital, doctor or type.'}
           </AppText>
           {results.map((r) => (
             <View key={r.id} style={styles.match}>
@@ -127,6 +222,14 @@ const VoiceScreen = ({ navigation }: Props) => {
                   </AppText>
                 </View>
               </View>
+              {!!reply?.replyText && (
+                <View style={styles.inline}>
+                  <Volume2 size={14} color={COLORS.text.secondary} />
+                  <AppText variant="secondary" size={FONT_SIZES.xs} style={styles.flex}>
+                    Reading aloud: “{reply.replyText}”
+                  </AppText>
+                </View>
+              )}
               <View style={styles.row}>
                 <AppButton
                   label="Open"
@@ -147,30 +250,48 @@ const VoiceScreen = ({ navigation }: Props) => {
         </View>
       )}
 
+      {!!notice && (
+        <View style={styles.notice}>
+          <AppText size={FONT_SIZES.sm}>{notice}</AppText>
+        </View>
+      )}
+      {clip && !recording && (
+        <TouchableOpacity
+          style={styles.clip}
+          onPress={() => Sound.startPlayer(clip.path).catch(() => {})}
+          accessibilityRole="button"
+          accessibilityLabel="Play your recording"
+        >
+          <Play size={16} color={COLORS.text.primary} />
+          <AppText size={FONT_SIZES.sm}>
+            {ta ? 'உங்கள் பதிவு' : 'Your recording'} · {Sound.mmss(Math.round(clip.secs))}
+          </AppText>
+        </TouchableOpacity>
+      )}
+
       <View style={styles.flex} />
       <TextInput
         ref={input}
         style={styles.input}
         value={text}
         onChangeText={setText}
-        placeholder={lang === 'ta' ? 'பேச கீபோர்டு மைக்கை அழுத்தவும்' : 'Tap the mic on your keyboard and speak'}
+        placeholder={ta ? 'அல்லது இங்கே தட்டச்சு செய்யவும்' : 'Or type it here'}
         placeholderTextColor={COLORS.placeholder}
         returnKeyType="search"
-        onSubmitEditing={() => {
-          setAsked(text.trim());
-          setText('');
-        }}
+        onSubmitEditing={submitTyped}
       />
-      <TouchableOpacity
-        style={styles.mic}
-        onPress={() => input.current?.focus()}
+      <Pressable
+        style={[styles.mic, recording && styles.micOn]}
+        onPressIn={startRecording}
+        onPressOut={stopRecording}
+        disabled={sending}
         accessibilityRole="button"
-        accessibilityLabel="Speak"
+        accessibilityLabel="Hold to speak"
       >
-        <Mic size={28} color={COLORS.white} />
-      </TouchableOpacity>
+        {sending ? <ActivityIndicator color={COLORS.white} /> : <Mic size={28} color={COLORS.white} />}
+      </Pressable>
       <AppText variant="secondary" size={FONT_SIZES.xs} style={styles.center}>
-        {lang === 'ta' ? 'பேச அழுத்தவும்' : 'Tap to speak'}
+        {micLabel}
       </AppText>
     </View>
   );
@@ -212,6 +333,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   center: { textAlign: 'center' },
+  micOn: { transform: [{ scale: 1.15 }], backgroundColor: COLORS.status.error },
+  inline: { flexDirection: 'row', gap: SPACING.xs, alignItems: 'center' },
+  notice: { backgroundColor: COLORS.background, borderRadius: RADIUS.md, padding: SPACING.md },
+  clip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    paddingHorizontal: SPACING.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.full,
+  },
 });
 
 export default VoiceScreen;
