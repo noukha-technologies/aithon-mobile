@@ -8,14 +8,11 @@ import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 import com.swmansion.rnscreens.fragment.restoration.RNScreensFragmentFactory
-import com.zoontek.rnbootsplash.RNBootSplash
 
 class MainActivity : ReactActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     supportFragmentManager.fragmentFactory = RNScreensFragmentFactory()
-    // Shows the green splash, then switches to AppTheme (white navigation bar).
-    RNBootSplash.init(this, R.style.BootTheme)
     super.onCreate(savedInstanceState)
     // RN 0.87+ ignores StatusBar backgroundColor/translucent on Android. Set the white bar
     // with dark icons that every screen asks for.

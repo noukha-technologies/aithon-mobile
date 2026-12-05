@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Provider } from 'react-redux';
 import { store, persistor } from './redux/store';
 import { PersistGate } from 'redux-persist/integration/react';
@@ -12,10 +12,9 @@ import { initializeAuth } from './redux/slices/auth/auth.thunk';
 import { ActivityIndicator, Animated, StyleSheet, View } from 'react-native';
 import LottieView from 'lottie-react-native';
 import { COLORS } from '@config/colors.config';
-import BootSplash from 'react-native-bootsplash';
 import { NetworkBanner } from './views/components/NetworkBanner';
 
-// After the native splash, play the CareAI logo once over the app (which loads underneath), then fade out.
+// On launch, play the CareAI logo once over the app (which loads underneath), then fade out.
 const AnimatedSplash = ({ onDone }: { onDone: () => void }) => {
   const opacity = useRef(new Animated.Value(1)).current;
   const fadeOut = () => Animated.timing(opacity, { toValue: 0, duration: 300, useNativeDriver: true }).start(onDone);
@@ -35,9 +34,6 @@ const AnimatedSplash = ({ onDone }: { onDone: () => void }) => {
 
 const AppContent = ({ children }: { children: React.ReactNode }) => {
   const [splash, setSplash] = useState(true);
-  useEffect(() => {
-    BootSplash.hide({ fade: true });
-  }, []);
 
   return (
     <>
