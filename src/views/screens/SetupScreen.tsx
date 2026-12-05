@@ -4,13 +4,15 @@ import AppInput from '@components/AppInput';
 import AppButton from '@components/AppButton';
 import AppDatePicker from '@components/AppDatePicker';
 import AppText from '@components/AppText';
-import { Chip, Chips, Screen, SectionTitle } from '@components/CareUI';
+import { StyleSheet } from 'react-native';
+import { Card, Chip, Chips, Screen, SectionTitle } from '@components/CareUI';
 import careService from '@api/care/care.service';
 import { Sex } from '@api/care/care.types';
 import { getErrorMessage } from '@api/auth/auth.service';
 import { useCare } from '@hooks/useCare';
 import { splitList } from '@utils/care.format';
-import { FONT_SIZES } from '@config/typography.config';
+import { COLORS } from '@config/colors.config';
+import { TYPO } from '@config/typography.config';
 import { useAppNavigation } from '@navigation/types';
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
@@ -64,9 +66,10 @@ const SetupScreen = () => {
       footer={<AppButton label="Save and continue" onPress={save} loading={saving} fullWidth />}
     >
       <SectionTitle>Patient</SectionTitle>
+      <Card>
       <AppInput label="Name" placeholder="e.g. Raghavan S" value={name} onChangeText={setName} error={error} />
       <AppDatePicker label="Date of birth" mode="date" value={dob} onChange={setDob} maximumDate={new Date()} />
-      <AppText variant="secondary" size={FONT_SIZES.sm}>
+      <AppText style={styles.label}>
         Sex
       </AppText>
       <Chips>
@@ -74,7 +77,7 @@ const SetupScreen = () => {
           <Chip key={s} label={s[0].toUpperCase() + s.slice(1)} selected={sex === s} onPress={() => setSex(s)} />
         ))}
       </Chips>
-      <AppText variant="secondary" size={FONT_SIZES.sm}>
+      <AppText style={styles.label}>
         Blood group
       </AppText>
       <Chips>
@@ -82,6 +85,8 @@ const SetupScreen = () => {
           <Chip key={b} label={b} selected={blood === b} onPress={() => setBlood(blood === b ? null : b)} />
         ))}
       </Chips>
+      </Card>
+      <Card>
       <AppInput label="You are the patient's" placeholder="e.g. daughter" value={relation} onChangeText={setRelation} />
       <AppInput
         label="Known conditions (comma separated)"
@@ -95,8 +100,13 @@ const SetupScreen = () => {
         value={allergies}
         onChangeText={setAllergies}
       />
+      </Card>
     </Screen>
   );
 };
+
+const styles = StyleSheet.create({
+  label: { ...TYPO.label, color: COLORS.text.primary },
+});
 
 export default SetupScreen;

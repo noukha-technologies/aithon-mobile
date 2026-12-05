@@ -3,13 +3,15 @@ import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import AppButton from '@components/AppButton';
 import AppText from '@components/AppText';
-import { Chip, DocThumb, Empty, ListRow, Note, Screen, SectionTitle } from '@components/CareUI';
+import { Info, TriangleExclamationPoint } from 'lucide-react-native';
+import { Card, Chip, DocThumb, Empty, ListRow, Note, Screen, SectionTitle } from '@components/CareUI';
 import { useCare } from '@hooks/useCare';
 import { RootStackParamList } from '@navigation/types';
 import { ageOf, CareRecord, filesLabel, formatDate, formatMade, monthsSince } from '@utils/care.format';
 import { COLORS } from '@config/colors.config';
-import { FONT_SIZES } from '@config/typography.config';
+import { TYPO } from '@config/typography.config';
 import { RADIUS, SPACING } from '@config/spacing.config';
+import { hs, ms, ws } from '@config/measurements.config';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Emergency'>;
 
@@ -29,30 +31,23 @@ export const summaryParts = (records: CareRecord[]) => {
   const checks: string[] = [];
   if (!medical.length) checks.push('No records saved yet. Add the latest prescription and any discharge summary.');
   else if (!prescription) checks.push('No prescription saved');
-  else if ((monthsSince(prescription.date) ?? 0) >= 6)
-    checks.push(`Latest prescription is ${monthsSince(prescription.date)} months old`);
+  else if ((monthsSince(prescription.date) ?? 0) >= 6) checks.push(`Latest prescription is ${monthsSince(prescription.date)} months old`);
   return { categories, prescription, discharge, checks };
 };
 
 export const QuickOpenCard = ({ label, record, onPress }: { label: string; record?: CareRecord; onPress: () => void }) =>
   record ? (
     <TouchableOpacity style={styles.quick} onPress={onPress} accessibilityRole="button">
-      <DocThumb doc={record.files[0]} size={0} height={56} style={styles.quickThumb} />
-      <AppText bold size={FONT_SIZES.sm}>
-        {label}
-      </AppText>
-      <AppText variant="secondary" size={FONT_SIZES.xs}>
+      <DocThumb doc={record.files[0]} size={0} height={hs(48)} style={styles.quickThumb} />
+      <AppText style={styles.quickTitle}>{label}</AppText>
+      <AppText style={styles.caption}>
         {filesLabel(record)} · {formatDate(record.date)}
       </AppText>
     </TouchableOpacity>
   ) : (
     <View style={[styles.quick, styles.quickEmpty]}>
-      <AppText bold size={FONT_SIZES.sm}>
-        {label}
-      </AppText>
-      <AppText variant="secondary" size={FONT_SIZES.xs}>
-        Not saved yet
-      </AppText>
+      <AppText style={styles.quickTitle}>{label}</AppText>
+      <AppText style={styles.caption}>Not saved yet</AppText>
     </View>
   );
 
@@ -73,36 +68,28 @@ const EmergencyScreen = ({ navigation }: Props) => {
       footer={
         <View style={styles.row}>
           <AppButton label="Doctor Mode" style={styles.flex} onPress={() => navigation.navigate('DoctorMode')} />
-          <AppButton
-            label="Share PDF"
-            variant="outline"
-            style={styles.flex}
-            onPress={() => navigation.navigate('Main', { screen: 'Family' })}
-          />
+          <AppButton label="Share PDF" variant="outline" style={styles.flex} onPress={() => navigation.navigate('Main', { screen: 'Family' })} />
         </View>
       }
     >
       <View style={styles.allergy}>
-        <AppText bold size={FONT_SIZES.md}>
+        <TriangleExclamationPoint size={ms(22)} color={COLORS.danger.text} />
+        <AppText style={styles.allergyText}>
           {allergies.length ? `Allergy: ${allergies.join(', ')}` : patient?.noKnownAllergies ? 'No known allergies' : 'Allergies not recorded'}
         </AppText>
-        <AppText variant="secondary" size={FONT_SIZES.xs}>
-          from profile
-        </AppText>
+        <AppText style={styles.allergySource}>from profile</AppText>
       </View>
       {!!patient?.knownConditions.length && (
         <View style={styles.conditions}>
-          <AppText variant="secondary" size={FONT_SIZES.xs}>
-            Known conditions:
-          </AppText>
+          <AppText style={styles.caption}>Known conditions:</AppText>
           {patient.knownConditions.map((c) => (
-            <Chip key={c} label={c} />
+            <Chip key={c} label={c} tone="outline" />
           ))}
         </View>
       )}
 
       <SectionTitle caps>Records by category</SectionTitle>
-      <View style={styles.box}>
+      <Card style={styles.box}>
         {categories.map((c) => (
           <ListRow
             key={c.name}
@@ -112,7 +99,7 @@ const EmergencyScreen = ({ navigation }: Props) => {
           />
         ))}
         {!categories.length && <Empty text="No records yet." />}
-      </View>
+      </Card>
 
       <SectionTitle caps>Quick open</SectionTitle>
       <View style={styles.row}>
@@ -130,10 +117,13 @@ const EmergencyScreen = ({ navigation }: Props) => {
 
       {checks.map((c) => (
         <Note key={c} dashed>
-          <AppText bold size={FONT_SIZES.sm}>
-            Check with family
-          </AppText>
-          <AppText size={FONT_SIZES.sm}>{c}</AppText>
+          <View style={styles.checkRow}>
+            <Info size={ms(18)} color={COLORS.warning.text} />
+            <View style={styles.flex}>
+              <AppText style={styles.checkTitle}>Check with family</AppText>
+              <AppText style={styles.checkText}>{c}</AppText>
+            </View>
+          </View>
         </Note>
       ))}
     </Screen>
@@ -143,27 +133,42 @@ const EmergencyScreen = ({ navigation }: Props) => {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   row: { flexDirection: 'row', gap: SPACING.sm },
+  caption: { ...TYPO.caption, color: COLORS.text.secondary },
   allergy: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: COLORS.primary,
-    borderRadius: RADIUS.md,
-    padding: SPACING.md,
+    gap: SPACING.md,
+    backgroundColor: COLORS.danger.surface,
+    borderWidth: 1,
+    borderColor: COLORS.danger.border,
+    borderRadius: RADIUS.lg,
+    paddingVertical: SPACING.md,
+    paddingHorizontal: ws(14),
   },
-  conditions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACING.sm },
-  box: { borderWidth: 1, borderColor: COLORS.border, borderRadius: RADIUS.lg, paddingHorizontal: SPACING.md },
+  allergyText: { ...TYPO.sectionTitle, flex: 1, color: COLORS.danger.strong },
+  allergySource: { ...TYPO.tab, color: COLORS.danger.text },
+  conditions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
+  box: { paddingVertical: 0, gap: 0 },
   quick: {
     flex: 1,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADIUS.lg,
-    padding: SPACING.sm,
+    padding: ws(10),
     gap: SPACING.xs,
   },
   quickThumb: { width: '100%' },
-  quickEmpty: { justifyContent: 'flex-end', minHeight: 100 },
+  quickTitle: { ...TYPO.bodyStrong, color: COLORS.text.primary },
+  quickEmpty: { justifyContent: 'flex-end', minHeight: hs(100) },
+  checkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: ws(10) },
+  checkTitle: { ...TYPO.bodyStrong, color: COLORS.warning.strong },
+  checkText: { ...TYPO.caption, color: COLORS.warning.text, marginTop: hs(2) },
 });
 
 export default EmergencyScreen;

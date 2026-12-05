@@ -1,5 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Animated,
+  Easing,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Mic, Volume2, X } from 'lucide-react-native';
@@ -11,7 +22,8 @@ import { isVoiceServiceReady, LiveVoice, PendingAction, VoiceEvent } from '@api/
 import { RootStackParamList } from '@navigation/types';
 import { buildRecords, CareRecord, CATEGORIES, formatDate, RecordType, TYPE_LABELS } from '@utils/care.format';
 import { COLORS } from '@config/colors.config';
-import { FONT_SIZES } from '@config/typography.config';
+import { TYPO } from '@config/typography.config';
+import { ms, ws } from '@config/measurements.config';
 import { RADIUS, SPACING } from '@config/spacing.config';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Voice'>;
@@ -65,6 +77,56 @@ const findRecords = (records: CareRecord[], query: string) => {
 };
 
 type Msg = { role: 'user' | 'assistant'; text: string; done: boolean };
+
+const MIC_SIZE = ms(88);
+const HALO_SIZE = ms(120);
+const RINGS = [0, 1, 2];
+
+// Rings that ripple out from the mic while it records. Skipped when the phone asks for reduced motion.
+const PulseRings = ({ active }: { active: boolean }) => {
+  const values = useRef(RINGS.map(() => new Animated.Value(0))).current;
+  useEffect(() => {
+    if (!active) return;
+    let loop: Animated.CompositeAnimation | null = null;
+    let cancelled = false;
+    AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (reduce || cancelled) return;
+      loop = Animated.loop(
+        Animated.stagger(
+          400,
+          values.map((v) =>
+            Animated.timing(v, { toValue: 1, duration: 1200, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+          ),
+        ),
+      );
+      loop.start();
+    });
+    return () => {
+      cancelled = true;
+      loop?.stop();
+      values.forEach((v) => v.setValue(0));
+    };
+  }, [active, values]);
+
+  if (!active) return null;
+  return (
+    <>
+      {values.map((v, i) => (
+        <Animated.View
+          key={i}
+          pointerEvents="none"
+          style={[
+            styles.ring,
+            {
+              opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0] }),
+              transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.5] }) }],
+            },
+          ]}
+        />
+      ))}
+    </>
+  );
+};
 
 // F4-2 Voice agent "Saathi" (aithon-agent-service, live speech-to-speech): Tamil / English; finds records by
 // hospital, doctor, category, date and answers aloud. Records it finds show with Open / Share; actions that change
@@ -193,7 +255,7 @@ const VoiceScreen = ({ navigation }: Props) => {
     <View style={[styles.screen, { paddingTop: insets.top + SPACING.md, paddingBottom: insets.bottom + SPACING.lg }]}>
       <View style={styles.top}>
         <TouchableOpacity onPress={navigation.goBack} style={styles.close} accessibilityRole="button" accessibilityLabel="Close">
-          <X size={24} color={COLORS.text.primary} />
+          <X size={ms(18)} color={COLORS.text.primary} />
         </TouchableOpacity>
         <View style={styles.lang}>
           <Segmented
@@ -207,20 +269,22 @@ const VoiceScreen = ({ navigation }: Props) => {
         </View>
       </View>
 
-      <AppText bold size={FONT_SIZES.xl}>
+      <View style={styles.heading}>
+      <AppText style={styles.title}>
         {ta ? 'பதிவைக் கேளுங்கள்' : 'Ask for a record'}
       </AppText>
-      <AppText variant="secondary" size={FONT_SIZES.sm}>
+      <AppText style={styles.hint}>
         {ta
           ? 'உதாரணம்: “கடைசி டிஸ்சார்ஜ்” · “புதிய மருந்து சீட்டு” · “Hospital B பில்”'
           : 'Try: “Last discharge summary” · “Latest prescription” · “Hospital B bills”'}
       </AppText>
+      </View>
 
       <ScrollView style={styles.flex} contentContainerStyle={styles.chat}>
         {msgs.map((m, i) => (
           <View key={i} style={[styles.bubble, m.role === 'user' ? styles.userBubble : styles.botBubble]}>
-            {m.role === 'assistant' && <Volume2 size={14} color={COLORS.text.secondary} />}
-            <AppText size={FONT_SIZES.sm} style={styles.bubbleText}>
+            {m.role === 'assistant' && <Volume2 size={ms(16)} color={COLORS.primary} />}
+            <AppText style={[styles.bubbleText, m.role === 'user' && styles.userText]}>
               {m.text}
             </AppText>
           </View>
@@ -228,7 +292,7 @@ const VoiceScreen = ({ navigation }: Props) => {
 
         {found && (
           <View style={styles.result}>
-            <AppText variant="secondary" size={FONT_SIZES.xs}>
+            <AppText style={styles.caption}>
               {found.length
                 ? `Found ${found.length} record${found.length > 1 ? 's' : ''}`
                 : 'No matching record. Try the hospital, doctor or type.'}
@@ -236,12 +300,12 @@ const VoiceScreen = ({ navigation }: Props) => {
             {found.map((r) => (
               <View key={r.id} style={styles.match}>
                 <View style={styles.matchRow}>
-                  <DocThumb doc={r.files[0]} size={48} />
+                  <DocThumb doc={r.files[0]} size={ws(52)} height={ws(64)} />
                   <View style={styles.flex}>
-                    <AppText bold>
+                    <AppText style={styles.matchTitle}>
                       {r.category} · {TYPE_LABELS[r.type]}
                     </AppText>
-                    <AppText variant="secondary" size={FONT_SIZES.xs}>
+                    <AppText style={styles.caption}>
                       {[formatDate(r.date), r.hospital, r.doctor, TYPE_LABELS[r.type]].filter(Boolean).join(' › ')}
                     </AppText>
                   </View>
@@ -250,13 +314,11 @@ const VoiceScreen = ({ navigation }: Props) => {
                   <AppButton
                     label="Open"
                     variant="outline"
-                    size="sm"
                     style={styles.flex}
                     onPress={() => navigation.navigate('Record', { recordId: r.id })}
                   />
                   <AppButton
                     label="Share with doctor"
-                    size="sm"
                     style={styles.flex}
                     onPress={() => navigation.navigate('Main', { screen: 'Family' })}
                   />
@@ -268,17 +330,17 @@ const VoiceScreen = ({ navigation }: Props) => {
 
         {pending && (
           <View style={styles.result}>
-            <AppText size={FONT_SIZES.sm}>{pending.prompt}</AppText>
+            <AppText style={styles.body}>{pending.prompt}</AppText>
             <View style={styles.row}>
-              <AppButton label="Cancel" variant="outline" size="sm" style={styles.flex} onPress={() => answer(false)} />
-              <AppButton label="Confirm" size="sm" style={styles.flex} onPress={() => answer(true)} />
+              <AppButton label="Cancel" variant="outline" style={styles.flex} onPress={() => answer(false)} />
+              <AppButton label="Confirm" style={styles.flex} onPress={() => answer(true)} />
             </View>
           </View>
         )}
 
         {!!notice && (
           <View style={styles.notice}>
-            <AppText size={FONT_SIZES.sm}>{notice}</AppText>
+            <AppText style={styles.body}>{notice}</AppText>
           </View>
         )}
       </ScrollView>
@@ -292,18 +354,22 @@ const VoiceScreen = ({ navigation }: Props) => {
         returnKeyType="search"
         onSubmitEditing={submitTyped}
       />
-      <Pressable
-        style={[styles.mic, talking && styles.micOn, status !== 'live' && styles.micOff]}
-        onPressIn={startTalking}
-        onPressOut={stopTalking}
-        disabled={status !== 'live'}
-        accessibilityRole="button"
-        accessibilityLabel="Hold to speak"
-        accessibilityState={{ disabled: status !== 'live' }}
-      >
-        {status === 'connecting' ? <ActivityIndicator color={COLORS.white} /> : <Mic size={28} color={COLORS.white} />}
-      </Pressable>
-      <AppText variant="secondary" size={FONT_SIZES.xs} style={styles.center}>
+      <View style={styles.micWrap}>
+        {!talking && <View style={styles.halo} />}
+        <PulseRings active={talking} />
+        <Pressable
+          style={[styles.mic, talking && styles.micOn, status !== 'live' && styles.micOff]}
+          onPressIn={startTalking}
+          onPressOut={stopTalking}
+          disabled={status !== 'live'}
+          accessibilityRole="button"
+          accessibilityLabel="Hold to speak"
+          accessibilityState={{ disabled: status !== 'live' }}
+        >
+          {status === 'connecting' ? <ActivityIndicator color={COLORS.white} /> : <Mic size={ms(36)} color={COLORS.white} />}
+        </Pressable>
+      </View>
+      <AppText style={styles.micLabel}>
         {micLabel}
       </AppText>
     </View>
@@ -311,42 +377,95 @@ const VoiceScreen = ({ navigation }: Props) => {
 };
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: COLORS.white, paddingHorizontal: SPACING.lg, gap: SPACING.md },
+  screen: { flex: 1, backgroundColor: COLORS.background, paddingHorizontal: SPACING.lg, gap: ws(14) },
   flex: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  close: { width: 44, height: 44, justifyContent: 'center' },
-  lang: { width: 200 },
-  chat: { gap: SPACING.sm, paddingVertical: SPACING.sm },
-  bubble: { maxWidth: '85%', borderRadius: RADIUS.lg, padding: SPACING.md, flexDirection: 'row', gap: SPACING.xs },
-  userBubble: { alignSelf: 'flex-end', backgroundColor: COLORS.background },
-  botBubble: { alignSelf: 'flex-start', borderWidth: 1, borderColor: COLORS.border },
-  bubbleText: { flexShrink: 1 },
-  result: { borderWidth: 1.5, borderColor: COLORS.primary, borderRadius: RADIUS.lg, padding: SPACING.md, gap: SPACING.sm },
-  match: { gap: SPACING.sm },
+  close: {
+    width: ms(40),
+    height: ms(40),
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lang: { width: ws(190) },
+  heading: { gap: SPACING.xs },
+  title: { ...TYPO.screenTitle, color: COLORS.text.primary },
+  hint: { ...TYPO.caption, color: COLORS.text.secondary },
+  caption: { ...TYPO.caption, color: COLORS.text.secondary },
+  body: { ...TYPO.body, color: COLORS.text.primary },
+  chat: { gap: SPACING.md, paddingVertical: SPACING.sm },
+  bubble: { maxWidth: '80%', paddingVertical: SPACING.md, paddingHorizontal: ws(14), flexDirection: 'row', gap: SPACING.sm },
+  userBubble: {
+    alignSelf: 'flex-end',
+    backgroundColor: COLORS.primary,
+    borderRadius: RADIUS.xl,
+    borderBottomRightRadius: ms(4),
+  },
+  botBubble: {
+    alignSelf: 'flex-start',
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.xl,
+    borderBottomLeftRadius: ms(4),
+  },
+  bubbleText: { ...TYPO.body, color: COLORS.text.primary, flexShrink: 1 },
+  userText: { color: COLORS.text.white },
+  result: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1.5,
+    borderColor: COLORS.primary,
+    borderRadius: RADIUS.lg,
+    padding: ws(14),
+    gap: SPACING.md,
+  },
+  match: { gap: SPACING.md },
   matchRow: { flexDirection: 'row', gap: SPACING.md, alignItems: 'center' },
+  matchTitle: { ...TYPO.cardTitle, color: COLORS.text.primary },
   row: { flexDirection: 'row', gap: SPACING.sm },
-  notice: { backgroundColor: COLORS.background, borderRadius: RADIUS.md, padding: SPACING.md },
+  notice: { backgroundColor: COLORS.surfaceMuted, borderRadius: RADIUS.lg, padding: SPACING.md },
   input: {
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADIUS.md,
     paddingHorizontal: SPACING.md,
-    minHeight: 48,
+    minHeight: ms(48),
     color: COLORS.text.primary,
-    fontSize: FONT_SIZES.base,
+    ...TYPO.body,
+  },
+  // Room for the rings to grow (up to 2x the mic) without being clipped or pushing the layout.
+  micWrap: { alignSelf: 'center', width: HALO_SIZE, height: HALO_SIZE, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
+  // Pale brand halo behind the idle mic.
+  halo: {
+    position: 'absolute',
+    width: HALO_SIZE,
+    height: HALO_SIZE,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.primaryLight,
+  },
+  ring: {
+    position: 'absolute',
+    width: MIC_SIZE,
+    height: MIC_SIZE,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.primary,
   },
   mic: {
-    alignSelf: 'center',
-    width: 64,
-    height: 64,
+    width: MIC_SIZE,
+    height: MIC_SIZE,
     borderRadius: RADIUS.full,
     backgroundColor: COLORS.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  micOn: { transform: [{ scale: 1.15 }], backgroundColor: COLORS.status.error },
+  // Red is reserved for allergy / emergency, so recording uses the darker brand blue.
+  micOn: { transform: [{ scale: 1.1 }], backgroundColor: COLORS.primaryDark },
   micOff: { backgroundColor: COLORS.text.disabled },
-  center: { textAlign: 'center' },
+  micLabel: { ...TYPO.label, color: COLORS.text.secondary, textAlign: 'center' },
 });
 
 export default VoiceScreen;
