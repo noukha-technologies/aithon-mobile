@@ -11,11 +11,12 @@ export interface AuthResponse extends AuthTokens {
 
 export interface RegisterPayload {
   name: string;
-  email: string;
+  phone: string;
+  age: number;
   password: string;
 }
 
 export interface LoginPayload {
-  email: string;
+  phone: string;
   password: string;
 }

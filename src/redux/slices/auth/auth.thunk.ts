@@ -5,13 +5,13 @@ import authService, { clearTokens, getErrorMessage } from '@api/auth/auth.servic
 
 export const login = createAsyncThunk<
     AuthUser,
-    { email: string; password: string },
+    { phone: string; password: string },
     { rejectValue: string }
 > (
     'auth/login',
-    async ({ email, password }, { rejectWithValue }) => {
+    async ({ phone, password }, { rejectWithValue }) => {
         try {
-            return await authService.login({ email: email.trim(), password });
+            return await authService.login({ phone: phone.trim(), password });
         } catch (error: any) {
             return rejectWithValue(getErrorMessage(error, 'Login failed'));
         }
@@ -20,13 +20,13 @@ export const login = createAsyncThunk<
 
 export const register = createAsyncThunk<
     AuthUser,
-    { name: string; email: string; password: string },
+    { name: string; phone: string; age: number; password: string },
     { rejectValue: string }
 > (
     'auth/register',
-    async ({ name, email, password }, { rejectWithValue }) => {
+    async ({ name, phone, age, password }, { rejectWithValue }) => {
         try {
-            return await authService.register({ name: name.trim(), email: email.trim(), password });
+            return await authService.register({ name: name.trim(), phone: phone.trim(), age, password });
         } catch (error: any) {
             return rejectWithValue(getErrorMessage(error, 'Sign up failed'));
         }

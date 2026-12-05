@@ -15,6 +15,9 @@ export const clearTokens = async () => {
   await AsyncStorage.multiRemove([TOKEN_KEYS.ACCESS, TOKEN_KEYS.REFRESH]);
 };
 
+// Same rule as the backend: an Indian mobile number, with or without +91 / 91 / 0.
+export const isIndianMobile = (value: string) => /^(?:\+91|91|0)?[6-9]\d{9}$/.test(value.replace(/[\s-]/g, ''));
+
 // Turns an axios error into a message the user can read.
 export const getErrorMessage = (error: any, fallback: string): string => {
   const serverMessage = error?.response?.data?.message;

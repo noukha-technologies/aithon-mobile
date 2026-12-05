@@ -58,7 +58,7 @@ export const QuickOpenCard = ({ label, record, onPress }: { label: string; recor
 
 // F2-2 Emergency summary: allergy + known conditions from the profile, records grouped by category.
 const EmergencyScreen = ({ navigation }: Props) => {
-  const { patient, records, store } = useCare();
+  const { patient, records } = useCare();
   const [madeAt] = useState(() => new Date());
   const { categories, prescription, discharge, checks } = summaryParts(records);
 
@@ -69,7 +69,7 @@ const EmergencyScreen = ({ navigation }: Props) => {
     <Screen
       onBack={navigation.goBack}
       title="Emergency summary"
-      subtitle={[patient?.name, age != null && `${age}`, store.bloodGroup, `made ${formatMade(madeAt)}`].filter(Boolean).join(' · ')}
+      subtitle={[patient?.name, age != null && `${age}`, patient?.bloodGroup, `made ${formatMade(madeAt)}`].filter(Boolean).join(' · ')}
       footer={
         <View style={styles.row}>
           <AppButton label="Doctor Mode" style={styles.flex} onPress={() => navigation.navigate('DoctorMode')} />

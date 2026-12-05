@@ -6,23 +6,21 @@ import AppDatePicker from '@components/AppDatePicker';
 import AppText from '@components/AppText';
 import { Chip, Chips, Screen, SectionTitle } from '@components/CareUI';
 import careService from '@api/care/care.service';
-import { Sex } from '@api/care/care.types';
+import { BLOOD_GROUPS, BloodGroup, Sex } from '@api/care/care.types';
 import { getErrorMessage } from '@api/auth/auth.service';
 import { useCare } from '@hooks/useCare';
 import { splitList } from '@utils/care.format';
 import { FONT_SIZES } from '@config/typography.config';
 import { useAppNavigation } from '@navigation/types';
 
-const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
-
 // Patient profile. Allergies and conditions shown everywhere come from here (the family fills them in).
 const SetupScreen = () => {
-  const { patient, session, store, refresh, updateStore } = useCare();
+  const { patient, session, refresh } = useCare();
   const nav = useAppNavigation();
   const [name, setName] = useState(patient?.name ?? '');
   const [dob, setDob] = useState<Date | null>(patient?.dob ? new Date(patient.dob) : null);
   const [sex, setSex] = useState<Sex>(patient?.sex ?? 'unknown');
-  const [blood, setBlood] = useState<string | null>(store.bloodGroup);
+  const [blood, setBlood] = useState<BloodGroup | null>(patient?.bloodGroup ?? null);
   const [relation, setRelation] = useState(patient?.relation ?? '');
   const [conditions, setConditions] = useState(patient?.knownConditions.join(', ') ?? '');
   const [allergies, setAllergies] = useState(patient?.allergies.join(', ') ?? '');
@@ -42,11 +40,11 @@ const SetupScreen = () => {
         knownConditions: splitList(conditions),
         allergies: allergyList,
         noKnownAllergies: allergyList.length === 0,
+        bloodGroup: blood,
       };
       const p = patient ? await careService.updatePatient(patient.id, body) : await careService.createPatient(body);
       // Records are filed under one backend session per patient; the caregiver never sees it.
       if (!session) await careService.createSession({ patientId: p.id, specialty: 'general' });
-      updateStore((s) => ({ ...s, bloodGroup: blood }));
       await refresh();
       if (nav.canGoBack()) nav.goBack();
     } catch (e) {

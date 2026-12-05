@@ -18,15 +18,15 @@ type Props = NativeStackScreenProps<RootStackParamList, 'DoctorMode'>;
 // F2-3 Doctor Mode: read-only, large text, hold to exit.
 // ponytail: "screen stays awake" needs a keep-awake native module; not added yet.
 const DoctorModeScreen = ({ navigation }: Props) => {
-  const { patient, records, store, logShare } = useCare();
+  const { patient, records, family, logShare } = useCare();
   const user = useAppSelector(selectUser);
   const shownBy = user?.name?.split(' ')[0] ?? 'family';
-  const owner = store.family.find((f) => f.role === 'Owner');
+  const owner = family.find((f) => f.role === 'owner');
   const { categories, prescription, discharge } = summaryParts(records);
 
   useEffect(() => {
-    logShare(`Doctor Mode opened by ${shownBy}`);
-  }, [logShare, shownBy]);
+    logShare('doctor_mode_opened');
+  }, [logShare]);
 
   return (
     <Screen
@@ -55,7 +55,7 @@ const DoctorModeScreen = ({ navigation }: Props) => {
           <AppText bold size={FONT_SIZES.xxl}>
             {patient.name}
           </AppText>
-          <AppText variant="secondary">{patientLine(patient, store.bloodGroup, 'Blood ')}</AppText>
+          <AppText variant="secondary">{patientLine(patient, patient.bloodGroup, 'Blood ')}</AppText>
         </View>
       )}
       <View style={styles.allergy}>
@@ -93,7 +93,7 @@ const DoctorModeScreen = ({ navigation }: Props) => {
 
       <AppText variant="secondary" size={FONT_SIZES.xs}>
         Tap to view the original photos or PDF.
-        {owner ? ` Caregiver contact: ${owner.name} (${owner.relation}).` : ''}
+        {owner ? ` Caregiver contact: ${[owner.name, owner.phone].filter(Boolean).join(', ')}.` : ''}
       </AppText>
     </Screen>
   );
