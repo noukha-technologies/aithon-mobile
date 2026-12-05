@@ -28,6 +28,9 @@ type PickedFile = { uri: string; name: string; type: string };
 
 const PICK_OPTIONS = { mediaType: 'photo' as const, quality: 0.7 as const, maxWidth: 2000, maxHeight: 2000 };
 const NEW = '__new__';
+// Per file. The backend allows 15 MB (MAX_UPLOAD_MB); the app is stricter.
+const MAX_FILE_MB = 10;
+const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
 
 // F1-3 Add record: several photos + PDFs at once; pick category, type, hospital, doctor, date; optional note.
 // No AI extraction is shown: the app files and shows originals.
@@ -62,14 +65,30 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
     }
   }, [route.params?.hospital, route.params?.doctor]);
 
+  // Files over the limit are dropped with a message; an unknown size is let through (the backend answers 413).
+  const addFiles = (picked: (PickedFile & { size?: number | null })[]) => {
+    const tooBig = picked.filter((f) => (f.size ?? 0) > MAX_FILE_BYTES);
+    if (tooBig.length) {
+      Toast.show({
+        type: 'error',
+        text1: `${tooBig.length} file${tooBig.length > 1 ? 's are' : ' is'} over ${MAX_FILE_MB} MB and ${tooBig.length > 1 ? 'were' : 'was'} not added`,
+        text2: tooBig.map((f) => f.name).join(', '),
+      });
+    }
+    const ok = picked.filter((f) => !tooBig.includes(f)).map((f) => ({ uri: f.uri, name: f.name, type: f.type }));
+    setFiles((f) => [...f, ...ok]);
+  };
+
   const onPhotos = (res: ImagePickerResponse) => {
     if (res.errorCode) Toast.show({ type: 'error', text1: res.errorMessage || 'Could not open camera' });
-    const picked = (res.assets ?? []).map((a) => ({
-      uri: a.uri!,
-      name: a.fileName || `photo-${Date.now()}.jpg`,
-      type: a.type || 'image/jpeg',
-    }));
-    setFiles((f) => [...f, ...picked]);
+    addFiles(
+      (res.assets ?? []).map((a) => ({
+        uri: a.uri!,
+        name: a.fileName || `photo-${Date.now()}.jpg`,
+        type: a.type || 'image/jpeg',
+        size: a.fileSize,
+      })),
+    );
   };
 
   // The manifest declares CAMERA, so Android needs it granted before the image picker can open the camera.
@@ -86,10 +105,14 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
   const pickPdf = async () => {
     try {
       const res = await pick({ type: [types.pdf], allowMultiSelection: true });
-      setFiles((f) => [
-        ...f,
-        ...res.map((d) => ({ uri: d.uri, name: d.name || `record-${Date.now()}.pdf`, type: d.type || 'application/pdf' })),
-      ]);
+      addFiles(
+        res.map((d) => ({
+          uri: d.uri,
+          name: d.name || `record-${Date.now()}.pdf`,
+          type: d.type || 'application/pdf',
+          size: d.size,
+        })),
+      );
     } catch (e) {
       if (!(isErrorWithCode(e) && e.code === errorCodes.OPERATION_CANCELED)) {
         Toast.show({ type: 'error', text1: 'Could not open files' });
@@ -163,7 +186,7 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
       }
     >
       <AppText variant="secondary" size={FONT_SIZES.xs}>
-        Files · {files.length} added
+        Files · {files.length} added · max {MAX_FILE_MB} MB each
       </AppText>
       <View style={styles.files}>
         {files.map((f, i) => (
