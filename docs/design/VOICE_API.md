@@ -1,48 +1,33 @@
-# Voice service contract (mobile ↔ AI service)
+# Voice: mobile ↔ aithon-agent-service ("Saathi")
 
-Status: **backend pending**. The mobile side is built against this contract (`src/api/voice/voice.service.ts`).
-Screen: Flow-Review v0.2 **F4-2** (`src/views/screens/VoiceScreen.tsx`).
+Screen: Flow-Review v0.2 **F4-2** (`src/views/screens/VoiceScreen.tsx`). Client: `src/api/voice/liveVoice.ts`.
+Server: `aithon-agent-service`, `PACK=carebridge`. The protocol source of truth is `app/voice/live.py`.
 
-## Mobile config
+## Config
 
-`VOICE_API_URL` in `.env.development` / `.env.staging` / `.env.production`, e.g. `https://hackathon-ai.noukha.in`.
-Empty means the service is not connected: the app still records and plays back the clip, and search falls back to typing or the keyboard mic.
-Changing it needs a native rebuild (react-native-config).
+`VOICE_API_URL` in the env file holds the agent service's base URL, e.g. `https://life-plays-merry-liked.trycloudflare.com` (a dev tunnel whose address changes when it restarts).
+The app opens `wss://…/v1/voice`. If the value is empty, or the socket closes, search runs on the phone (typed).
+Changing the value needs a native rebuild (react-native-config).
 
-## `POST {VOICE_API_URL}/v1/voice/ask`
+## Live session (`WS /v1/voice`)
 
-Headers: `Authorization: Bearer <caregiver access token>` (the same token the app uses for aithon-backend). Forward it when the agent calls backend tools.
+1. Open the socket and send, within 10 s:
+   `{"type":"start","token":"<backend access token>","language":"en-IN"|"ta-IN","context":{"careSessionId":"<session id>"}}`.
+   The token is the caregiver's aithon-backend token. The agent calls backend tools with it, so it only sees this caregiver's records.
+2. Server → `{"type":"ready"}`, then Saathi greets the caregiver ("Vanakkam, I'm Saathi…").
+3. **Hold to speak**: the mic streams **PCM16 LE, mono, 16 kHz** binary frames (100 ms chunks, with echo cancellation on).
+   On release the app sends `{"type":"audio_end"}`.
+4. Server → speech as **PCM16 mono 24 kHz** binary frames, played through a gapless queue.
+   `{"type":"interrupted"}` means the user talked over Saathi, so the app drops the queued speech.
+5. Server → `{"type":"transcript","role":"user"|"assistant","text"}` arrives in pieces; the app joins them into chat bubbles until `turn_complete`.
+6. Server → `{"type":"tool_result","tool","status","result","action"}`:
+   - `find_records` with `status: ok`: `result.matches[].id` are document ids. The app shows the records they belong to, with **Open** and **Share with doctor**.
+   - `status: needs_confirmation`: `action.prompt` is shown with **Confirm** / **Cancel**, which send `{"type":"confirm"|"cancel","action_id"}`.
+7. Typed text goes up as `{"type":"text","text"}` in the same conversation.
+8. Closing the screen sends `{"type":"stop"}` and closes the socket. Switching language starts a new session.
 
-Multipart body:
-
-| Field | Required | Notes |
-|---|---|---|
-| `audio` | yes | One recording. Android sends AAC in MP4 (`.mp4`); iOS sends AAC in M4A (`.m4a`). Mime `audio/mp4`. Usually under 15 s. |
-| `lang` | yes | `ta` (Tamil) or `en` (English): the language picked in the app. Speech may mix both. |
-| `sessionId` | no | The patient's care session id in aithon-backend. |
-
-Response: the same envelope as the backend (`{ "status": "ok", "data": { ... } }`). A bare body also works.
-
-```json
-{
-  "transcript": "Hospital A, Dr. Kumar, March MRI report",
-  "replyText": "MRI brain, 10 March 2025, from Hospital A",
-  "replyAudioUrl": "https://.../reply.mp3"
-}
-```
-
-| Field | Required | Use |
-|---|---|---|
-| `transcript` | yes | What was said, as text in the spoken language. The app matches it to records on the phone (hospital, doctor, category, type, date). |
-| `replyText` | no | Shown under the match as "Reading aloud: …". |
-| `replyAudioUrl` | no | Played right away as the read-aloud. Any format Android MediaPlayer / iOS AVPlayer can stream (mp3, m4a). |
-
-Errors: a non-2xx status makes the app show "Could not understand that. Try again or type it."
-
-## Why matching stays on the phone
-
-Category, doctor, note and record type are stored on the phone for now (see `CLAUDE.md`), so the service only needs to turn speech into text. Once the backend stores those fields, the service can return matched `documentIds` as well.
+Close codes: 4401 bad token, 4503 no Gemini credentials on the server, 4400 bad start message. The app then falls back to on-phone search.
 
 ## Rules
 
-Return no diagnosis or treatment advice. The service finds and reads records only. Store no audio or medical data after answering.
+Saathi finds and reads records. It gives no diagnosis or treatment advice (enforced by the pack persona). Actions that change data (verify facts, add a fact, create a share link) always ask for confirmation.

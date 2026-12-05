@@ -1,14 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, PermissionsAndroid, Platform, Pressable, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
-import Sound from 'react-native-nitro-sound';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Mic, Play, Volume2, X } from 'lucide-react-native';
+import { Mic, Volume2, X } from 'lucide-react-native';
 import AppButton from '@components/AppButton';
 import AppText from '@components/AppText';
 import { DocThumb, Segmented } from '@components/CareUI';
 import { useCare } from '@hooks/useCare';
-import voiceService, { isVoiceServiceReady, VoiceAnswer } from '@api/voice/voice.service';
+import { isVoiceServiceReady, LiveVoice, PendingAction, VoiceEvent } from '@api/voice/liveVoice';
 import { RootStackParamList } from '@navigation/types';
 import { CareRecord, CATEGORIES, formatDate, RecordType, TYPE_LABELS } from '@utils/care.format';
 import { COLORS } from '@config/colors.config';
@@ -65,108 +64,125 @@ const findRecords = (records: CareRecord[], query: string) => {
   return type === 'bill' ? best : best.slice(0, 1);
 };
 
-// F4-2 Voice agent: Tamil / English; matches hospital, doctor, category, date; reads the result aloud.
-// Hold to speak records audio and sends it to the AI voice service (src/api/voice). Until VOICE_API_URL is set
-// the recording still works (and can be played back) and search falls back to typing / the keyboard mic.
+type Msg = { role: 'user' | 'assistant'; text: string; done: boolean };
+
+// F4-2 Voice agent "Saathi" (aithon-agent-service, live speech-to-speech): Tamil / English; finds records by
+// hospital, doctor, category, date and answers aloud. Records it finds show with Open / Share; actions that change
+// data come back for Confirm / Cancel. Without VOICE_API_URL (or if the service is down) search runs on the phone.
 const VoiceScreen = ({ navigation }: Props) => {
   const insets = useSafeAreaInsets();
   const { records, session } = useCare();
   const [lang, setLang] = useState<Lang>('en');
+  const [status, setStatus] = useState<'offline' | 'connecting' | 'live'>(isVoiceServiceReady ? 'connecting' : 'offline');
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [found, setFound] = useState<CareRecord[] | null>(null);
+  const [pending, setPending] = useState<PendingAction | null>(null);
+  const [talking, setTalking] = useState(false);
   const [text, setText] = useState('');
-  const [asked, setAsked] = useState('');
-  const [recording, setRecording] = useState(false);
-  const [secs, setSecs] = useState(0);
-  const [clip, setClip] = useState<{ path: string; secs: number } | null>(null);
-  const [sending, setSending] = useState(false);
-  const [reply, setReply] = useState<VoiceAnswer | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const input = useRef<React.ElementRef<typeof TextInput>>(null);
-  const starting = useRef<Promise<boolean> | null>(null);
-  const results = asked ? findRecords(records, asked) : [];
+  const voice = useRef<LiveVoice | null>(null);
+  const recordsRef = useRef(records);
+  recordsRef.current = records;
   const ta = lang === 'ta';
 
-  // Stop anything still running when the screen closes.
-  useEffect(
-    () => () => {
-      Sound.stopRecorder().catch(() => {});
-      Sound.stopPlayer().catch(() => {});
-      Sound.removeRecordBackListener();
-    },
-    [],
-  );
+  // Agent results name documents; show the records (all pages) they belong to.
+  const recordsForDocs = (docIds: string[]) =>
+    recordsRef.current.filter((r) => r.files.some((f) => docIds.includes(f.id)));
 
-  const micAllowed = async () => {
-    if (Platform.OS !== 'android') return true; // iOS asks on first use (NSMicrophoneUsageDescription)
-    const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
-    return granted === PermissionsAndroid.RESULTS.GRANTED;
-  };
-
-  const startRecording = () => {
-    setNotice(null);
-    starting.current = (async () => {
-      if (!(await micAllowed())) {
-        setNotice(ta ? 'மைக் அனுமதி தேவை' : 'Microphone permission is needed to speak.');
-        return false;
+  // One live session per screen visit and language; closed when the screen closes.
+  useEffect(() => {
+    if (!isVoiceServiceReady) return;
+    setStatus('connecting');
+    setMsgs([]);
+    const live = new LiveVoice((e: VoiceEvent) => {
+      switch (e.type) {
+        case 'ready':
+          setStatus('live');
+          setNotice(null);
+          break;
+        case 'transcript':
+          // Transcripts arrive in pieces; keep adding to the open bubble of the same speaker.
+          setMsgs((m) => {
+            const last = m[m.length - 1];
+            if (last && last.role === e.role && !last.done) {
+              return [...m.slice(0, -1), { ...last, text: `${last.text}${e.text}` }];
+            }
+            return [...m, { role: e.role, text: e.text, done: false }];
+          });
+          break;
+        case 'turn_complete':
+          setMsgs((m) => m.map((x) => ({ ...x, done: true })));
+          break;
+        case 'tool_result':
+          if (e.status === 'needs_confirmation' && e.action) setPending(e.action);
+          if (e.tool === 'find_records' && e.status === 'ok') {
+            setFound(recordsForDocs((e.result?.matches ?? []).map((d: { id: string }) => d.id)));
+          }
+          break;
+        case 'error':
+          setNotice(e.message);
+          break;
+        case 'closed':
+          setStatus('offline');
+          break;
       }
-      await Sound.stopPlayer().catch(() => {});
-      setSecs(0);
-      Sound.addRecordBackListener((e) => setSecs(e.currentPosition / 1000));
-      await Sound.startRecorder();
-      setRecording(true);
-      return true;
-    })().catch(() => {
-      setNotice('Could not start recording.');
-      return false;
     });
+    voice.current = live;
+    live.connect(lang, session?.id);
+    return () => {
+      live.close();
+      voice.current = null;
+    };
+  }, [lang, session?.id]);
+
+  const startTalking = async () => {
+    if (!voice.current || status !== 'live') return;
+    setFound(null);
+    if (await voice.current.startMic()) setTalking(true);
+    else setNotice(ta ? 'மைக் அனுமதி தேவை' : 'Microphone permission is needed to speak.');
   };
 
-  const stopRecording = async () => {
-    if (!(await starting.current)) return;
-    starting.current = null;
-    const path = await Sound.stopRecorder();
-    Sound.removeRecordBackListener();
-    setRecording(false);
-    if (secs < 0.7) {
-      setNotice(ta ? 'பேசும்போது பொத்தானை அழுத்திப் பிடிக்கவும்' : 'Hold the button while you speak.');
-      return;
-    }
-    setClip({ path, secs });
-    if (!isVoiceServiceReady) {
-      setNotice(
-        ta
-          ? 'குரல் சேவை இன்னும் இணைக்கப்படவில்லை. இப்போதைக்கு தட்டச்சு செய்யவும் அல்லது கீபோர்டு மைக்கைப் பயன்படுத்தவும்.'
-          : 'Voice service is not connected yet. Your recording works; for now, type or use the keyboard mic.',
-      );
-      return;
-    }
-    setSending(true);
-    try {
-      const answer = await voiceService.ask(path, lang, session?.id);
-      setAsked(answer.transcript?.trim() ?? '');
-      setReply(answer);
-      if (answer.replyAudioUrl) await Sound.startPlayer(answer.replyAudioUrl);
-    } catch {
-      setNotice(ta ? 'புரியவில்லை, மீண்டும் முயற்சிக்கவும்' : 'Could not understand that. Try again or type it.');
-    } finally {
-      setSending(false);
-    }
+  const stopTalking = () => {
+    setTalking(false);
+    voice.current?.stopMic();
   };
 
   const submitTyped = () => {
-    setAsked(text.trim());
-    setReply(null);
+    const q = text.trim();
+    if (!q) return;
     setText('');
+    if (status === 'live' && voice.current) {
+      setFound(null);
+      setMsgs((m) => [...m, { role: 'user', text: q, done: true }]);
+      voice.current.sendText(q);
+    } else {
+      setMsgs([{ role: 'user', text: q, done: true }]);
+      setFound(findRecords(records, q));
+    }
   };
 
-  const micLabel = recording
-    ? `${ta ? 'கேட்கிறது' : 'Listening'}… ${Sound.mmss(Math.floor(secs))}`
-    : sending
+  const answer = (ok: boolean) => {
+    if (!pending) return;
+    if (ok) voice.current?.confirm(pending.action_id);
+    else voice.current?.cancel(pending.action_id);
+    setPending(null);
+  };
+
+  const micLabel = talking
     ? ta
-      ? 'தேடுகிறது…'
-      : 'Finding…'
+      ? 'கேட்கிறது… விட்டால் அனுப்பும்'
+      : 'Listening… release to send'
+    : status === 'connecting'
+    ? ta
+      ? 'இணைக்கிறது…'
+      : 'Connecting…'
+    : status === 'live'
+    ? ta
+      ? 'பேச அழுத்திப் பிடிக்கவும்'
+      : 'Hold to speak'
     : ta
-    ? 'பேச அழுத்திப் பிடிக்கவும்'
-    : 'Hold to speak';
+    ? 'குரல் சேவை இல்லை · தட்டச்சு செய்யவும்'
+    : 'Voice offline · type instead';
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + SPACING.md, paddingBottom: insets.bottom + SPACING.lg }]}>
@@ -195,82 +211,74 @@ const VoiceScreen = ({ navigation }: Props) => {
           : 'Try: “Last discharge summary” · “Latest prescription” · “Hospital B bills”'}
       </AppText>
 
-      {!!asked && (
-        <View style={styles.bubble}>
-          <AppText size={FONT_SIZES.sm}>{asked}</AppText>
-        </View>
-      )}
+      <ScrollView style={styles.flex} contentContainerStyle={styles.chat}>
+        {msgs.map((m, i) => (
+          <View key={i} style={[styles.bubble, m.role === 'user' ? styles.userBubble : styles.botBubble]}>
+            {m.role === 'assistant' && <Volume2 size={14} color={COLORS.text.secondary} />}
+            <AppText size={FONT_SIZES.sm} style={styles.bubbleText}>
+              {m.text}
+            </AppText>
+          </View>
+        ))}
 
-      {!!asked && (
-        <View style={styles.result}>
-          <AppText variant="secondary" size={FONT_SIZES.xs}>
-            {results.length
-              ? `Found ${results.length} record${results.length > 1 ? 's' : ''}`
-              : 'No matching record. Try the hospital, doctor or type.'}
-          </AppText>
-          {results.map((r) => (
-            <View key={r.id} style={styles.match}>
-              <View style={styles.matchRow}>
-                <DocThumb doc={r.files[0]} size={48} />
-                <View style={styles.flex}>
-                  <AppText bold>
-                    {r.category} · {TYPE_LABELS[r.type]}
-                  </AppText>
-                  <AppText variant="secondary" size={FONT_SIZES.xs}>
-                    {[formatDate(r.date), r.hospital, r.doctor, TYPE_LABELS[r.type]].filter(Boolean).join(' › ')}
-                  </AppText>
+        {found && (
+          <View style={styles.result}>
+            <AppText variant="secondary" size={FONT_SIZES.xs}>
+              {found.length
+                ? `Found ${found.length} record${found.length > 1 ? 's' : ''}`
+                : 'No matching record. Try the hospital, doctor or type.'}
+            </AppText>
+            {found.map((r) => (
+              <View key={r.id} style={styles.match}>
+                <View style={styles.matchRow}>
+                  <DocThumb doc={r.files[0]} size={48} />
+                  <View style={styles.flex}>
+                    <AppText bold>
+                      {r.category} · {TYPE_LABELS[r.type]}
+                    </AppText>
+                    <AppText variant="secondary" size={FONT_SIZES.xs}>
+                      {[formatDate(r.date), r.hospital, r.doctor, TYPE_LABELS[r.type]].filter(Boolean).join(' › ')}
+                    </AppText>
+                  </View>
+                </View>
+                <View style={styles.row}>
+                  <AppButton
+                    label="Open"
+                    variant="outline"
+                    size="sm"
+                    style={styles.flex}
+                    onPress={() => navigation.navigate('Record', { recordId: r.id })}
+                  />
+                  <AppButton
+                    label="Share with doctor"
+                    size="sm"
+                    style={styles.flex}
+                    onPress={() => navigation.navigate('Main', { screen: 'Family' })}
+                  />
                 </View>
               </View>
-              {!!reply?.replyText && (
-                <View style={styles.inline}>
-                  <Volume2 size={14} color={COLORS.text.secondary} />
-                  <AppText variant="secondary" size={FONT_SIZES.xs} style={styles.flex}>
-                    Reading aloud: “{reply.replyText}”
-                  </AppText>
-                </View>
-              )}
-              <View style={styles.row}>
-                <AppButton
-                  label="Open"
-                  variant="outline"
-                  size="sm"
-                  style={styles.flex}
-                  onPress={() => navigation.navigate('Record', { recordId: r.id })}
-                />
-                <AppButton
-                  label="Share with doctor"
-                  size="sm"
-                  style={styles.flex}
-                  onPress={() => navigation.navigate('Main', { screen: 'Family' })}
-                />
-              </View>
+            ))}
+          </View>
+        )}
+
+        {pending && (
+          <View style={styles.result}>
+            <AppText size={FONT_SIZES.sm}>{pending.prompt}</AppText>
+            <View style={styles.row}>
+              <AppButton label="Cancel" variant="outline" size="sm" style={styles.flex} onPress={() => answer(false)} />
+              <AppButton label="Confirm" size="sm" style={styles.flex} onPress={() => answer(true)} />
             </View>
-          ))}
-        </View>
-      )}
+          </View>
+        )}
 
-      {!!notice && (
-        <View style={styles.notice}>
-          <AppText size={FONT_SIZES.sm}>{notice}</AppText>
-        </View>
-      )}
-      {clip && !recording && (
-        <TouchableOpacity
-          style={styles.clip}
-          onPress={() => Sound.startPlayer(clip.path).catch(() => {})}
-          accessibilityRole="button"
-          accessibilityLabel="Play your recording"
-        >
-          <Play size={16} color={COLORS.text.primary} />
-          <AppText size={FONT_SIZES.sm}>
-            {ta ? 'உங்கள் பதிவு' : 'Your recording'} · {Sound.mmss(Math.round(clip.secs))}
-          </AppText>
-        </TouchableOpacity>
-      )}
+        {!!notice && (
+          <View style={styles.notice}>
+            <AppText size={FONT_SIZES.sm}>{notice}</AppText>
+          </View>
+        )}
+      </ScrollView>
 
-      <View style={styles.flex} />
       <TextInput
-        ref={input}
         style={styles.input}
         value={text}
         onChangeText={setText}
@@ -280,14 +288,15 @@ const VoiceScreen = ({ navigation }: Props) => {
         onSubmitEditing={submitTyped}
       />
       <Pressable
-        style={[styles.mic, recording && styles.micOn]}
-        onPressIn={startRecording}
-        onPressOut={stopRecording}
-        disabled={sending}
+        style={[styles.mic, talking && styles.micOn, status !== 'live' && styles.micOff]}
+        onPressIn={startTalking}
+        onPressOut={stopTalking}
+        disabled={status !== 'live'}
         accessibilityRole="button"
         accessibilityLabel="Hold to speak"
+        accessibilityState={{ disabled: status !== 'live' }}
       >
-        {sending ? <ActivityIndicator color={COLORS.white} /> : <Mic size={28} color={COLORS.white} />}
+        {status === 'connecting' ? <ActivityIndicator color={COLORS.white} /> : <Mic size={28} color={COLORS.white} />}
       </Pressable>
       <AppText variant="secondary" size={FONT_SIZES.xs} style={styles.center}>
         {micLabel}
@@ -302,17 +311,16 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   close: { width: 44, height: 44, justifyContent: 'center' },
   lang: { width: 200 },
-  bubble: {
-    alignSelf: 'flex-end',
-    maxWidth: '80%',
-    backgroundColor: COLORS.background,
-    borderRadius: RADIUS.lg,
-    padding: SPACING.md,
-  },
+  chat: { gap: SPACING.sm, paddingVertical: SPACING.sm },
+  bubble: { maxWidth: '85%', borderRadius: RADIUS.lg, padding: SPACING.md, flexDirection: 'row', gap: SPACING.xs },
+  userBubble: { alignSelf: 'flex-end', backgroundColor: COLORS.background },
+  botBubble: { alignSelf: 'flex-start', borderWidth: 1, borderColor: COLORS.border },
+  bubbleText: { flexShrink: 1 },
   result: { borderWidth: 1.5, borderColor: COLORS.primary, borderRadius: RADIUS.lg, padding: SPACING.md, gap: SPACING.sm },
   match: { gap: SPACING.sm },
   matchRow: { flexDirection: 'row', gap: SPACING.md, alignItems: 'center' },
   row: { flexDirection: 'row', gap: SPACING.sm },
+  notice: { backgroundColor: COLORS.background, borderRadius: RADIUS.md, padding: SPACING.md },
   input: {
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -331,21 +339,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  center: { textAlign: 'center' },
   micOn: { transform: [{ scale: 1.15 }], backgroundColor: COLORS.status.error },
-  inline: { flexDirection: 'row', gap: SPACING.xs, alignItems: 'center' },
-  notice: { backgroundColor: COLORS.background, borderRadius: RADIUS.md, padding: SPACING.md },
-  clip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-    alignSelf: 'flex-start',
-    minHeight: 44,
-    paddingHorizontal: SPACING.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADIUS.full,
-  },
+  micOff: { backgroundColor: COLORS.text.disabled },
+  center: { textAlign: 'center' },
 });
 
 export default VoiceScreen;
