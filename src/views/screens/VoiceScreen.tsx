@@ -142,6 +142,9 @@ const VoiceScreen = ({ navigation }: Props) => {
   const [talking, setTalking] = useState(false);
   const [text, setText] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  // Between the question and the first word of the answer: show a loader, and log how long it took.
+  const [thinking, setThinking] = useState<null | 'thinking' | 'looking'>(null);
+  const askedAt = useRef(0);
   const voice = useRef<LiveVoice | null>(null);
   const recordsRef = useRef(records);
   recordsRef.current = records;
@@ -156,6 +159,7 @@ const VoiceScreen = ({ navigation }: Props) => {
     if (!isVoiceServiceReady) return;
     setStatus('connecting');
     setMsgs([]);
+    setThinking(null);
     const live = new LiveVoice((e: VoiceEvent) => {
       switch (e.type) {
         case 'ready':
@@ -163,6 +167,12 @@ const VoiceScreen = ({ navigation }: Props) => {
           setNotice(null);
           break;
         case 'transcript':
+          if (e.role === 'assistant') {
+            setThinking((t) => {
+              if (t && askedAt.current) console.log('[Voice] answer started after', Date.now() - askedAt.current, 'ms');
+              return null;
+            });
+          }
           // Transcripts arrive in pieces; keep adding to the open bubble of the same speaker.
           setMsgs((m) => {
             const last = m[m.length - 1];
@@ -172,11 +182,19 @@ const VoiceScreen = ({ navigation }: Props) => {
             return [...m, { role: e.role, text: e.text, done: false }];
           });
           break;
+        case 'tool_call':
+          console.log('[Voice] tool', e.name, 'at', askedAt.current ? Date.now() - askedAt.current : '?', 'ms');
+          setThinking('looking');
+          break;
         case 'turn_complete':
+          setThinking(null);
           setMsgs((m) => m.map((x) => ({ ...x, done: true })));
           break;
         case 'tool_result': {
-          if (e.status === 'needs_confirmation' && e.action) setPending(e.action);
+          if (e.status === 'needs_confirmation' && e.action) {
+            setPending(e.action);
+            setThinking(null);
+          }
           if (e.status === 'ok' && e.result) {
             const docs = e.result.matches ?? e.result.documents ?? (e.result.document ? [e.result.document] : null);
             if (Array.isArray(docs)) {
@@ -188,9 +206,11 @@ const VoiceScreen = ({ navigation }: Props) => {
           break;
         }
         case 'error':
+          setThinking(null);
           setNotice(e.message);
           break;
         case 'closed':
+          setThinking(null);
           setStatus('offline');
           break;
       }
@@ -209,10 +229,23 @@ const VoiceScreen = ({ navigation }: Props) => {
     if (await voice.current.startMic()) setTalking(true);
   };
 
+  const startThinking = () => {
+    askedAt.current = Date.now();
+    setThinking('thinking');
+  };
+
   const stopTalking = () => {
+    if (talking) startThinking(); // released after speaking: the answer is on its way
     setTalking(false);
     voice.current?.stopMic();
   };
+
+  // Never leave the loader up if no answer comes (e.g. nothing was heard).
+  useEffect(() => {
+    if (!thinking) return;
+    const t = setTimeout(() => setThinking(null), 30000);
+    return () => clearTimeout(t);
+  }, [thinking]);
 
   const submitTyped = () => {
     const q = text.trim();
@@ -221,6 +254,7 @@ const VoiceScreen = ({ navigation }: Props) => {
     if (status === 'live' && voice.current) {
       setFound(null);
       setMsgs((m) => [...m, { role: 'user', text: q, done: true }]);
+      startThinking();
       voice.current.sendText(q);
     } else {
       setMsgs([{ role: 'user', text: q, done: true }]);
@@ -289,6 +323,21 @@ const VoiceScreen = ({ navigation }: Props) => {
             </AppText>
           </View>
         ))}
+
+        {thinking && (
+          <View style={[styles.bubble, styles.botBubble]} accessibilityLiveRegion="polite">
+            <ActivityIndicator size="small" color={COLORS.primary} />
+            <AppText style={[styles.bubbleText, styles.thinkingText]}>
+              {thinking === 'looking'
+                ? lang === 'ta'
+                  ? 'பதிவுகளைத் தேடுகிறது…'
+                  : 'Looking up records…'
+                : lang === 'ta'
+                ? 'யோசிக்கிறது…'
+                : 'Thinking…'}
+            </AppText>
+          </View>
+        )}
 
         {found && (
           <View style={styles.result}>
@@ -413,6 +462,7 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: ms(4),
   },
   bubbleText: { ...TYPO.body, color: COLORS.text.primary, flexShrink: 1 },
+  thinkingText: { color: COLORS.text.secondary },
   userText: { color: COLORS.text.white },
   result: {
     backgroundColor: COLORS.surface,

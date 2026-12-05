@@ -32,6 +32,7 @@ export type VoiceEvent =
   | { type: 'reconnecting' }
   | { type: 'error'; message: string }
   | { type: 'closed' }
+  | { type: 'tool_call'; id: string; name: string; args: unknown }
   | {
     type: 'tool_result';
     status: 'ok' | 'error' | 'needs_confirmation' | string;
