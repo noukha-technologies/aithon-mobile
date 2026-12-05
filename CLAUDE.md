@@ -72,7 +72,7 @@ Read this first. Every feature decision gets checked against it.
 
 ### Mobile screens: follow `docs/design/Flow-Review.pdf` (v0.2) strictly
 
-Black and white UI. **No AI extraction is shown**: the app files the originals and shows them. Allergies and conditions come from the profile.
+Screens and flow follow the PDF; the look follows the **1Setu customer app's design system** in **CareAI green** (`#007939`): Lexend (`src/config/fonts.config.ts`), `TYPO` roles (`src/config/typography.config.ts`), `ms`/`ws`/`hs` on a 402 x 877 frame, grey screen with white hairline cards. Red (`COLORS.danger`) is only for allergy and emergency, amber (`COLORS.warning`) only for "check with family". Bottom tab bar stays simple: four tabs, icon + label. Never hardcode a colour or font in a screen. **No AI extraction is shown**: the app files the originals and shows them. Allergies and conditions come from the profile.
 Tabs: **Home (F2-1) / Records (F1-1) / Add (F1-3) / Family (F3-3)**. Stack: **Folder (F1-2), Record (F1-4/F2-4), Emergency (F2-2), DoctorMode (F2-3), Voice (F4-2), Setup, Profile**.
 Data: `useCare()` in `src/hooks/useCare.tsx`. Everything is on the backend: documents live in one hidden session per patient and carry the record details (`recordId`, `page`, `category`, `doctorName`, `note`, `kind: bill`, `addedBy`). Blood group is on the patient. Family (`/patients/:id/family`) and sharing history (`/patients/:id/share-log`) have their own endpoints. Login is **phone + OTP** (`/auth/otp/request`, then `/auth/login {phone, otp}`); sign-up is name, phone, age + OTP. The OTP is **simulated: always 1234**, no SMS (backend `OTP_DEV_CODE`). Demo login: 1234567890 / 1234. `patient.role` is `owner` or `helper`; helpers can't delete records or manage family.
 

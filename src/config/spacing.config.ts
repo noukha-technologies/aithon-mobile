@@ -1,7 +1,8 @@
-import { ws } from './measurements.config';
+import { ms, ws } from './measurements.config';
 
 // 4px base spacing scale. Always compose layout spacing from these
 // instead of ad-hoc numbers so density stays consistent across screens.
+// Screen gutter is SPACING.lg (16), as in the 1Setu apps.
 export const SPACING = {
   xs: ws(4),
   sm: ws(8),
@@ -12,10 +13,11 @@ export const SPACING = {
   xxxl: ws(48),
 };
 
+// 1Setu radii: md inputs and small tiles, lg cards and buttons, xl panels and sheets, full pills.
 export const RADIUS = {
-  sm: ws(4),
-  md: ws(8),
-  lg: ws(12),
-  xl: ws(16),
+  sm: ms(6),
+  md: ms(8),
+  lg: ms(12),
+  xl: ms(16),
   full: 999,
 };

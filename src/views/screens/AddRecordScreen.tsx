@@ -4,26 +4,33 @@ import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { ImagePickerResponse, launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { errorCodes, isErrorWithCode, pick, types } from '@react-native-documents/picker';
 import Toast from 'react-native-toast-message';
-import { X } from 'lucide-react-native';
+import { Camera, FileText, Image as ImageIcon, Plus, X } from 'lucide-react-native';
 import AppButton from '@components/AppButton';
 import AppInput from '@components/AppInput';
 import AppDatePicker from '@components/AppDatePicker';
 import AppDropdown from '@components/AppDropdown';
 import AppText from '@components/AppText';
-import { Chip, Chips, Screen, SectionTitle } from '@components/CareUI';
+import { Card, Chip, Chips, Screen, SectionTitle } from '@components/CareUI';
 import careService from '@api/care/care.service';
 import { getErrorMessage } from '@api/auth/auth.service';
 import { useCare } from '@hooks/useCare';
 import { BottomTabParamList } from '@navigation/types';
 import { CATEGORIES, RecordType, TYPE_LABELS, TYPE_TO_KIND, UNKNOWN_HOSPITAL } from '@utils/care.format';
 import { COLORS } from '@config/colors.config';
-import { FONT_SIZES } from '@config/typography.config';
+import { FONTS } from '@config/fonts.config';
+import { TYPO } from '@config/typography.config';
 import { RADIUS, SPACING } from '@config/spacing.config';
+import { hs, ms, ws } from '@config/measurements.config';
 
 type Props = BottomTabScreenProps<BottomTabParamList, 'Add'>;
 type PickedFile = { uri: string; name: string; type: string };
 
-const PICK_OPTIONS = { mediaType: 'photo' as const, quality: 0.7 as const, maxWidth: 2000, maxHeight: 2000 };
+const PICK_OPTIONS = {
+  mediaType: 'photo' as const,
+  quality: 0.7 as const,
+  maxWidth: 2000,
+  maxHeight: 2000,
+};
 const NEW = '__new__';
 // Per file. The backend allows 15 MB (MAX_UPLOAD_MB); the app is stricter.
 const MAX_FILE_MB = 10;
@@ -69,7 +76,9 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
     if (tooBig.length) {
       Toast.show({
         type: 'error',
-        text1: `${tooBig.length} file${tooBig.length > 1 ? 's are' : ' is'} over ${MAX_FILE_MB} MB and ${tooBig.length > 1 ? 'were' : 'was'} not added`,
+        text1: `${tooBig.length} file${tooBig.length > 1 ? 's are' : ' is'} over ${MAX_FILE_MB} MB and ${
+          tooBig.length > 1 ? 'were' : 'was'
+        } not added`,
         text2: tooBig.map((f) => f.name).join(', '),
       });
     }
@@ -78,7 +87,11 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
   };
 
   const onPhotos = (res: ImagePickerResponse) => {
-    if (res.errorCode) Toast.show({ type: 'error', text1: res.errorMessage || 'Could not open camera' });
+    if (res.errorCode)
+      Toast.show({
+        type: 'error',
+        text1: res.errorMessage || 'Could not open camera',
+      });
     addFiles(
       (res.assets ?? []).map((a) => ({
         uri: a.uri!,
@@ -94,7 +107,10 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
     if (Platform.OS === 'android') {
       const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA);
       if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-        return Toast.show({ type: 'error', text1: 'Allow camera access in Settings to scan records' });
+        return Toast.show({
+          type: 'error',
+          text1: 'Allow camera access in Settings to scan records',
+        });
       }
     }
     launchCamera(PICK_OPTIONS, onPhotos);
@@ -151,12 +167,19 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
       setFiles([]);
       setNote('');
       await refresh();
-      Toast.show({ type: 'success', text1: `Saved ${done} file${done > 1 ? 's' : ''}${target ? ` to ${target}` : ''}` });
+      Toast.show({
+        type: 'success',
+        text1: `Saved ${done} file${done > 1 ? 's' : ''}${target ? ` to ${target}` : ''}`,
+      });
       navigation.getParent()?.navigate('Record', { recordId });
     } catch (e) {
       setFiles((f) => f.slice(done));
       refresh();
-      Toast.show({ type: 'error', text1: getErrorMessage(e, 'Save failed'), text2: `${done} of ${files.length} saved` });
+      Toast.show({
+        type: 'error',
+        text1: getErrorMessage(e, 'Save failed'),
+        text2: `${done} of ${files.length} saved`,
+      });
     } finally {
       setSaving(false);
     }
@@ -180,53 +203,68 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
         />
       }
     >
-      <AppText variant="secondary" size={FONT_SIZES.xs}>
-        Files · {files.length} added · max {MAX_FILE_MB} MB each
-      </AppText>
-      <View style={styles.files}>
-        {files.map((f, i) => (
-          <View key={`${f.uri}-${i}`}>
-            {f.type === 'application/pdf' ? (
-              <View style={[styles.tile, styles.center, styles.pdfTile]}>
-                <AppText bold size={FONT_SIZES.xs}>
-                  PDF
-                </AppText>
-              </View>
-            ) : (
-              <Image source={{ uri: f.uri }} style={styles.tile} />
-            )}
-            <TouchableOpacity
-              style={styles.remove}
-              onPress={() => setFiles((all) => all.filter((_, j) => j !== i))}
-              accessibilityRole="button"
-              accessibilityLabel={`Remove file ${i + 1}`}
-            >
-              <X size={12} color={COLORS.white} />
-            </TouchableOpacity>
-          </View>
-        ))}
-        <TouchableOpacity
-          style={[styles.tile, styles.center, styles.addTile]}
-          onPress={() => launchImageLibrary({ ...PICK_OPTIONS, selectionLimit: 0 }, onPhotos)}
-          accessibilityRole="button"
-          accessibilityLabel="Add more files"
-        >
-          <AppText size={FONT_SIZES.xl}>+</AppText>
-        </TouchableOpacity>
-      </View>
-      <View style={styles.row}>
-        <AppButton label="Camera" variant="outline" size="sm" style={styles.flex} onPress={openCamera} />
-        <AppButton
-          label="Gallery"
-          variant="outline"
-          size="sm"
-          style={styles.flex}
-          onPress={() => launchImageLibrary({ ...PICK_OPTIONS, selectionLimit: 0 }, onPhotos)}
-        />
-        <AppButton label="PDF / Files" variant="outline" size="sm" style={styles.flex} onPress={pickPdf} />
-      </View>
+      <Card>
+        <AppText style={styles.label}>
+          Files · {files.length} added · max {MAX_FILE_MB} MB each
+        </AppText>
+        <View style={styles.files}>
+          {files.map((f, i) => (
+            <View key={`${f.uri}-${i}`}>
+              {f.type === 'application/pdf' ? (
+                <View style={[styles.tile, styles.center, styles.pdfTile]}>
+                  <AppText style={styles.pdfLabel}>PDF</AppText>
+                </View>
+              ) : (
+                <Image source={{ uri: f.uri }} style={styles.tile} />
+              )}
+              <TouchableOpacity
+                style={styles.remove}
+                onPress={() => setFiles((all) => all.filter((_, j) => j !== i))}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove file ${i + 1}`}
+              >
+                <X size={ms(12)} color={COLORS.white} />
+              </TouchableOpacity>
+            </View>
+          ))}
+          <TouchableOpacity
+            style={[styles.tile, styles.center, styles.addTile]}
+            onPress={() => launchImageLibrary({ ...PICK_OPTIONS, selectionLimit: 0 }, onPhotos)}
+            accessibilityRole="button"
+            accessibilityLabel="Add more files"
+          >
+            <Plus size={ms(22)} color={COLORS.primary} />
+          </TouchableOpacity>
+        </View>
+        <View style={styles.row}>
+          <AppButton
+            label="Camera"
+            variant="secondary"
+            size="sm"
+            style={styles.source}
+            leftIcon={<Camera size={ms(16)} color={COLORS.primaryDark} />}
+            onPress={openCamera}
+          />
+          <AppButton
+            label="Gallery"
+            variant="secondary"
+            size="sm"
+            style={styles.source}
+            leftIcon={<ImageIcon size={ms(16)} color={COLORS.primaryDark} />}
+            onPress={() => launchImageLibrary({ ...PICK_OPTIONS, selectionLimit: 0 }, onPhotos)}
+          />
+          <AppButton
+            label="PDF / Files"
+            variant="secondary"
+            size="sm"
+            style={styles.source}
+            leftIcon={<FileText size={ms(16)} color={COLORS.primaryDark} />}
+            onPress={pickPdf}
+          />
+        </View>
+      </Card>
 
-      <SectionTitle>Category (body area)</SectionTitle>
+      <SectionTitle caps>Category (body area)</SectionTitle>
       <Chips>
         <Chip
           label="Auto"
@@ -249,18 +287,16 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
         ))}
         <Chip label="+ Other" selected={otherCategory !== null} onPress={() => setOtherCategory('')} />
       </Chips>
-      {otherCategory !== null && (
-        <AppInput placeholder="e.g. Eyes" value={otherCategory} onChangeText={setOtherCategory} autoFocus />
-      )}
+      {otherCategory !== null && <AppInput placeholder="e.g. Eyes" value={otherCategory} onChangeText={setOtherCategory} autoFocus />}
       {otherCategory === null && category === '' && (
-        <AppText variant="secondary" size={FONT_SIZES.xs}>
+        <AppText style={styles.hint}>
           {type === 'bill'
             ? 'Bills are not read automatically, so they are filed under General. Pick a category to file it elsewhere.'
             : 'Detected from the document once it is read, usually within a minute. Doctor too, if you leave it empty.'}
         </AppText>
       )}
 
-      <SectionTitle>Record type</SectionTitle>
+      <SectionTitle caps>Record type</SectionTitle>
       <Chips>
         {(Object.keys(TYPE_LABELS) as RecordType[]).map((t) => (
           <Chip key={t} label={TYPE_LABELS[t]} selected={type === t} onPress={() => setType(t)} />
@@ -319,35 +355,49 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
   );
 };
 
-const TILE = 64;
+const TILE = ws(56);
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   row: { flexDirection: 'row', gap: SPACING.sm },
   center: { alignItems: 'center', justifyContent: 'center' },
-  files: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
+  label: { ...TYPO.label, fontSize: ms(13), color: COLORS.text.secondary },
+  hint: { ...TYPO.caption, color: COLORS.text.secondary },
+  files: { flexDirection: 'row', flexWrap: 'wrap', gap: ws(6) },
   tile: {
     width: TILE,
     height: TILE,
     borderRadius: RADIUS.md,
-    backgroundColor: COLORS.background,
+    backgroundColor: COLORS.surfaceMuted,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  pdfTile: { borderColor: COLORS.primary, borderWidth: 1.5, backgroundColor: COLORS.white },
-  addTile: { borderStyle: 'dashed', borderColor: COLORS.text.secondary, backgroundColor: COLORS.white },
+  pdfTile: {
+    borderColor: COLORS.primary,
+    borderWidth: 1.5,
+    backgroundColor: COLORS.surface,
+  },
+  pdfLabel: { ...TYPO.chip, fontFamily: FONTS.bold, color: COLORS.primary },
+  addTile: {
+    borderStyle: 'dashed',
+    borderWidth: 1.5,
+    borderColor: COLORS.primaryBorder,
+    backgroundColor: COLORS.primarySubtle,
+  },
   remove: {
     position: 'absolute',
     top: SPACING.xs,
     right: SPACING.xs,
-    width: 20,
-    height: 20,
+    width: ms(20),
+    height: ms(20),
     borderRadius: RADIUS.full,
     backgroundColor: COLORS.overlay,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  notes: { minHeight: 80, textAlignVertical: 'top' },
+  // Three tonal source buttons share one row, so trim the side padding.
+  source: { flex: 1, paddingHorizontal: SPACING.xs, borderRadius: ms(10) },
+  notes: { minHeight: hs(80), textAlignVertical: 'top' },
 });
 
 export default AddRecordScreen;

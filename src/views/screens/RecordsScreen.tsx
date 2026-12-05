@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import { ChevronRight, Folder } from 'lucide-react-native';
+import { ChevronRight, Hospital, Search } from 'lucide-react-native';
 import AppInput from '@components/AppInput';
 import AppText from '@components/AppText';
 import { Empty, ListRow, Screen, Segmented, SectionTitle } from '@components/CareUI';
@@ -8,8 +8,9 @@ import { useCare } from '@hooks/useCare';
 import { useAppNavigation } from '@navigation/types';
 import { CareRecord, formatDate, formatMonth, TYPE_LABELS } from '@utils/care.format';
 import { COLORS } from '@config/colors.config';
-import { FONT_SIZES } from '@config/typography.config';
+import { TYPO } from '@config/typography.config';
 import { RADIUS, SPACING } from '@config/spacing.config';
+import { hs, ms, ws } from '@config/measurements.config';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -50,7 +51,13 @@ const RecordsScreen = () => {
         value={tab}
         onChange={setTab}
       />
-      <AppInput label="Search records" placeholder="e.g. MRI, Heart, Dr. Kumar" value={q} onChangeText={setQ} />
+      <AppInput
+        label="Search records"
+        placeholder="e.g. MRI, Heart, Dr. Kumar"
+        value={q}
+        onChangeText={setQ}
+        leftElement={<Search size={ms(18)} color={COLORS.text.secondary} />}
+      />
 
       {!!query && (
         <>
@@ -71,18 +78,18 @@ const RecordsScreen = () => {
                 onPress={() => nav.navigate('Folder', { hospital: name })}
                 accessibilityRole="button"
               >
-                <Folder size={22} color={COLORS.text.primary} />
+                <View style={styles.tile}>
+                  <Hospital size={ms(22)} color={COLORS.primary} />
+                </View>
                 <View style={styles.flex}>
-                  <AppText bold size={FONT_SIZES.base}>
-                    {name}
-                  </AppText>
-                  <AppText variant="secondary" size={FONT_SIZES.xs}>
+                  <AppText style={styles.title}>{name}</AppText>
+                  <AppText style={styles.meta}>
                     {[doctors && plural(doctors, 'doctor'), plural(recs.length - nBills, 'record'), nBills && plural(nBills, 'bill')]
                       .filter(Boolean)
                       .join(' · ')}
                   </AppText>
                 </View>
-                <ChevronRight size={18} color={COLORS.text.secondary} />
+                <ChevronRight size={ms(18)} color={COLORS.text.muted} />
               </TouchableOpacity>
             );
           })}
@@ -93,20 +100,18 @@ const RecordsScreen = () => {
             onPress={() => nav.navigate('Folder', { bills: true })}
             accessibilityRole="button"
           >
-            <View style={styles.rupee}>
-              <AppText bold>₹</AppText>
+            <View style={[styles.tile, styles.rupee]}>
+              <AppText style={styles.rupeeText}>₹</AppText>
             </View>
             <View style={styles.flex}>
-              <AppText bold size={FONT_SIZES.base}>
-                All bills
-              </AppText>
-              <AppText variant="secondary" size={FONT_SIZES.xs}>
+              <AppText style={styles.title}>All bills</AppText>
+              <AppText style={styles.meta}>
                 {plural(bills.length, 'bill')} across {plural(billProviders, 'provider')} · claim pack (stretch)
               </AppText>
             </View>
-            <ChevronRight size={18} color={COLORS.text.secondary} />
+            <ChevronRight size={ms(18)} color={COLORS.text.muted} />
           </TouchableOpacity>
-          <AppText variant="secondary" size={FONT_SIZES.xs}>
+          <AppText style={styles.hint}>
             A folder is created when you add a record for a new hospital or doctor.
           </AppText>
         </>
@@ -135,21 +140,31 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.md,
-    padding: SPACING.md,
-    minHeight: 60,
+    padding: ws(14),
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADIUS.lg,
   },
-  bills: { borderStyle: 'dashed', borderColor: COLORS.text.secondary, marginTop: SPACING.sm },
-  rupee: {
-    width: 28,
-    height: 28,
-    borderRadius: RADIUS.sm,
-    backgroundColor: COLORS.background,
+  bills: {
+    borderStyle: 'dashed',
+    borderColor: COLORS.primaryBorder,
+    backgroundColor: COLORS.primarySubtle,
+    marginTop: SPACING.xs,
+  },
+  tile: {
+    width: ms(44),
+    height: ms(44),
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  rupee: { backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.primaryBorder },
+  rupeeText: { ...TYPO.statValue, color: COLORS.primary },
+  title: { ...TYPO.cardTitle, color: COLORS.text.primary },
+  meta: { ...TYPO.caption, color: COLORS.text.secondary, marginTop: hs(2) },
+  hint: { ...TYPO.caption, color: COLORS.text.secondary, textAlign: 'center' },
 });
 
 export default RecordsScreen;

@@ -6,10 +6,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import AppText from '@components/AppText';
 import { COLORS } from '@config/colors.config';
-import { FONT_SIZES } from '@config/typography.config';
+import { FONTS } from '@config/fonts.config';
+import { TYPO } from '@config/typography.config';
 import { RADIUS, SPACING } from '@config/spacing.config';
+import { hs, ms, ws } from '@config/measurements.config';
 
-// Small building blocks shared by the CareBridge screens.
+// Building blocks shared by the CareAI screens, in the 1Setu customer app's style:
+// grey screen, white cards with a hairline, 16 gutter, green for brand and selection.
 
 export const Screen = ({
   title,
@@ -36,18 +39,18 @@ export const Screen = ({
       {(title || onBack) && (
         <View style={styles.header}>
           {onBack && (
-            <TouchableOpacity onPress={onBack} style={styles.iconBtn} accessibilityRole="button" accessibilityLabel="Back">
-              <ChevronLeft size={24} color={COLORS.text.primary} />
+            <TouchableOpacity onPress={onBack} style={styles.backBtn} accessibilityRole="button" accessibilityLabel="Back">
+              <ChevronLeft size={ms(22)} color={COLORS.text.primary} />
             </TouchableOpacity>
           )}
           <View style={styles.flex}>
             {!!title && (
-              <AppText bold size={FONT_SIZES.xl}>
+              <AppText style={styles.title} numberOfLines={1}>
                 {title}
               </AppText>
             )}
             {!!subtitle && (
-              <AppText variant="secondary" size={FONT_SIZES.sm}>
+              <AppText style={styles.subtitle} numberOfLines={1}>
                 {subtitle}
               </AppText>
             )}
@@ -58,11 +61,13 @@ export const Screen = ({
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
-        refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} /> : undefined}
+        refreshControl={
+          onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={COLORS.primary} colors={[COLORS.primary]} /> : undefined
+        }
       >
         {children}
       </ScrollView>
-      {footer && <View style={[styles.footer, { paddingBottom: SPACING.md }]}>{footer}</View>}
+      {footer && <View style={[styles.footer, { paddingBottom: insets.bottom + SPACING.md }]}>{footer}</View>}
     </View>
   );
 };
@@ -71,15 +76,9 @@ export const Card = ({ children, style }: { children: React.ReactNode; style?: S
   <View style={[styles.card, style]}>{children}</View>
 );
 
+// `caps` is the small supporting heading (was upper-case in the wireframe; sentence case now, as in 1Setu).
 export const SectionTitle = ({ children, caps }: { children: React.ReactNode; caps?: boolean }) => (
-  <AppText
-    bold={!caps}
-    variant={caps ? 'secondary' : 'primary'}
-    size={caps ? FONT_SIZES.xs : FONT_SIZES.base}
-    style={[styles.section, caps && styles.caps]}
-  >
-    {caps && typeof children === 'string' ? children.toUpperCase() : children}
-  </AppText>
+  <AppText style={caps ? styles.sectionSmall : styles.section}>{children}</AppText>
 );
 
 // Two or three equal tabs in a grey track (Folders / Timeline, Records / Tests / Bills).
@@ -93,24 +92,34 @@ export const Segmented = <T extends string>({
   onChange: (v: T) => void;
 }) => (
   <View style={styles.segTrack}>
-    {options.map((o) => (
-      <TouchableOpacity
-        key={o.value}
-        style={[styles.segItem, value === o.value && styles.segActive]}
-        onPress={() => onChange(o.value)}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: value === o.value }}
-      >
-        <AppText size={FONT_SIZES.sm} bold={value === o.value}>
-          {o.label}
-        </AppText>
-      </TouchableOpacity>
-    ))}
+    {options.map((o) => {
+      const active = value === o.value;
+      return (
+        <TouchableOpacity
+          key={o.value}
+          style={[styles.segItem, active && styles.segActive]}
+          onPress={() => onChange(o.value)}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: active }}
+        >
+          <AppText style={[styles.segLabel, active && styles.segLabelActive]}>{o.label}</AppText>
+        </TouchableOpacity>
+      );
+    })}
   </View>
 );
 
-export type ChipTone = 'neutral' | 'dark' | 'outline';
+/** neutral: grey info chip · dark: brand tint (category) · outline: white with hairline · danger: allergy. */
+export type ChipTone = 'neutral' | 'dark' | 'outline' | 'danger';
 
+const CHIP_TONE: Record<ChipTone, { bg: string; fg: string; border?: string }> = {
+  neutral: { bg: COLORS.surfaceMuted, fg: COLORS.text.primary },
+  dark: { bg: COLORS.primaryLight, fg: COLORS.primaryDark },
+  outline: { bg: COLORS.surface, fg: COLORS.text.primary, border: COLORS.border },
+  danger: { bg: COLORS.danger.surface, fg: COLORS.danger.text },
+};
+
+// A tappable chip is a filter / picker option: outlined when off, solid green when selected.
 export const Chip = ({
   label,
   selected,
@@ -122,21 +131,14 @@ export const Chip = ({
   onPress?: () => void;
   tone?: ChipTone;
 }) => {
-  const dark = selected || tone === 'dark';
-  const bg = dark ? COLORS.primary : tone === 'outline' ? COLORS.white : COLORS.background;
-  const fg = dark ? COLORS.white : COLORS.text.primary;
+  const t = selected
+    ? { bg: COLORS.primary, fg: COLORS.white, border: COLORS.primary }
+    : onPress
+      ? { bg: COLORS.surface, fg: COLORS.text.primary, border: COLORS.borderStrong }
+      : CHIP_TONE[tone];
   const body = (
-    <View
-      style={[
-        styles.chip,
-        { backgroundColor: bg },
-        (tone === 'outline' || (onPress && !dark)) && styles.chipOutline,
-        onPress && styles.chipTouch,
-      ]}
-    >
-      <AppText size={FONT_SIZES.sm} style={{ color: fg }}>
-        {label}
-      </AppText>
+    <View style={[styles.chip, onPress && styles.chipTouch, { backgroundColor: t.bg }, !!t.border && { borderColor: t.border, borderWidth: 1 }]}>
+      <AppText style={[styles.chipLabel, { color: t.fg }]}>{label}</AppText>
     </View>
   );
   return onPress ? (
@@ -166,36 +168,22 @@ export const ListRow = ({
   <TouchableOpacity style={styles.row} onPress={onPress} disabled={!onPress} accessibilityRole="button">
     {left}
     <View style={styles.flex}>
-      <AppText size={FONT_SIZES.base} style={styles.rowTitle}>
-        {title}
-      </AppText>
-      {!!subtitle && (
-        <AppText variant="secondary" size={FONT_SIZES.sm}>
-          {subtitle}
-        </AppText>
-      )}
+      <AppText style={styles.rowTitle}>{title}</AppText>
+      {!!subtitle && <AppText style={styles.rowSubtitle}>{subtitle}</AppText>}
     </View>
-    {!!right && (
-      <AppText variant="secondary" size={FONT_SIZES.sm}>
-        {right}
-      </AppText>
-    )}
-    {onPress && <ChevronRight size={18} color={COLORS.text.secondary} />}
+    {!!right && <AppText style={styles.rowSubtitle}>{right}</AppText>}
+    {onPress && <ChevronRight size={ms(18)} color={COLORS.text.muted} />}
   </TouchableOpacity>
 );
 
-// Grey box for notes; dashed for "check with family" style warnings.
+// Grey box for notes. `dashed` is the amber "check with family" note (something may be missing or old).
 export const Note = ({ children, dashed }: { children: React.ReactNode; dashed?: boolean }) => (
-  <View style={[styles.note, dashed && styles.noteDashed]}>{children}</View>
+  <View style={[styles.note, dashed && styles.noteWarning]}>{children}</View>
 );
 
-export const Empty = ({ text }: { text: string }) => (
-  <AppText variant="secondary" size={FONT_SIZES.sm} style={styles.empty}>
-    {text}
-  </AppText>
-);
+export const Empty = ({ text }: { text: string }) => <AppText style={styles.empty}>{text}</AppText>;
 
-// Thumbnail of one uploaded file: the photo itself, or a "PDF" tile.
+// Thumbnail of one uploaded file: the photo itself, or a green "PDF" tile.
 export const DocThumb = ({
   doc,
   size = 48,
@@ -215,12 +203,8 @@ export const DocThumb = ({
   const box = [styles.thumb, { width: size, height: height ?? size }, style];
   if (!doc || pdf) {
     return (
-      <View style={[box, styles.center]}>
-        {pdf && (
-          <AppText bold size={FONT_SIZES.xs}>
-            PDF
-          </AppText>
-        )}
+      <View style={[box, styles.center, pdf && styles.thumbPdf]}>
+        {pdf && <AppText style={styles.pdfLabel}>PDF</AppText>}
       </View>
     );
   }
@@ -228,64 +212,77 @@ export const DocThumb = ({
 };
 
 const styles = StyleSheet.create({
-  thumb: { borderRadius: RADIUS.md, backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.border },
-  center: { alignItems: 'center', justifyContent: 'center' },
-  screen: { flex: 1, backgroundColor: COLORS.white },
   flex: { flex: 1 },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  screen: { flex: 1, backgroundColor: COLORS.background },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACING.sm,
+    gap: SPACING.md,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
   },
-  iconBtn: { width: 44, height: 44, justifyContent: 'center', marginLeft: -SPACING.md },
-  content: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.xxxl, gap: SPACING.md },
+  backBtn: {
+    width: ms(40),
+    height: ms(40),
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: { ...TYPO.pageTitle, color: COLORS.text.primary },
+  subtitle: { ...TYPO.caption, color: COLORS.text.secondary, marginTop: hs(2) },
+  content: { paddingHorizontal: SPACING.lg, paddingTop: SPACING.xs, paddingBottom: SPACING.xxxl, gap: SPACING.md },
   footer: {
     paddingHorizontal: SPACING.lg,
     paddingTop: SPACING.md,
+    paddingBottom: SPACING.md,
+    backgroundColor: COLORS.surface,
     borderTopWidth: 1,
-    borderTopColor: COLORS.divider,
+    borderTopColor: COLORS.border,
     gap: SPACING.sm,
   },
   card: {
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADIUS.lg,
-    padding: SPACING.md,
+    padding: ws(14),
     gap: SPACING.sm,
     backgroundColor: COLORS.surface,
   },
-  section: { marginTop: SPACING.sm },
-  caps: { letterSpacing: 0.5 },
-  segTrack: { flexDirection: 'row', backgroundColor: COLORS.background, borderRadius: RADIUS.md, padding: SPACING.xs },
-  segItem: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.sm },
-  segActive: { backgroundColor: COLORS.white },
+  section: { ...TYPO.sectionTitle, color: COLORS.text.primary, marginTop: SPACING.sm },
+  sectionSmall: { ...TYPO.label, color: COLORS.text.secondary, marginTop: SPACING.sm },
+  segTrack: { flexDirection: 'row', backgroundColor: COLORS.surfaceMuted, borderRadius: RADIUS.lg, padding: ws(4) },
+  segItem: { flex: 1, minHeight: hs(38), alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.md },
+  segActive: { backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border },
+  segLabel: { ...TYPO.label, color: COLORS.text.secondary },
+  segLabelActive: { fontFamily: FONTS.semiBold, color: COLORS.primary },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
-  chip: { paddingHorizontal: SPACING.sm, paddingVertical: SPACING.xs, borderRadius: RADIUS.md },
-  chipTouch: { minHeight: 36, justifyContent: 'center', paddingHorizontal: SPACING.md, borderRadius: RADIUS.full },
-  chipOutline: { borderWidth: 1, borderColor: COLORS.border },
+  chip: { paddingHorizontal: ws(10), paddingVertical: hs(4), borderRadius: RADIUS.full, alignSelf: 'flex-start' },
+  chipTouch: { minHeight: hs(36), justifyContent: 'center', paddingHorizontal: SPACING.md },
+  chipLabel: { ...TYPO.chip },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.md,
-    minHeight: 52,
+    minHeight: hs(56),
     paddingVertical: SPACING.sm,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.divider,
   },
-  rowTitle: { fontWeight: '500' },
+  rowTitle: { ...TYPO.bodyStrong, color: COLORS.text.primary },
+  rowSubtitle: { ...TYPO.caption, color: COLORS.text.secondary, marginTop: hs(2) },
   note: {
-    backgroundColor: COLORS.background,
-    padding: SPACING.md,
-    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceMuted,
+    padding: ws(14),
+    borderRadius: RADIUS.lg,
     gap: SPACING.xs,
   },
-  noteDashed: {
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: COLORS.text.secondary,
-  },
-  empty: { paddingVertical: SPACING.md },
+  noteWarning: { backgroundColor: COLORS.warning.surface },
+  empty: { ...TYPO.body, color: COLORS.text.muted, textAlign: 'center', paddingVertical: SPACING.xl },
+  thumb: { borderRadius: RADIUS.md, backgroundColor: COLORS.surfaceMuted, borderWidth: 1, borderColor: COLORS.border },
+  thumbPdf: { backgroundColor: COLORS.surface, borderColor: COLORS.primary, borderWidth: 1.5 },
+  pdfLabel: { ...TYPO.chip, fontFamily: FONTS.bold, color: COLORS.primary },
 });

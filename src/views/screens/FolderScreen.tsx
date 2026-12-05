@@ -9,8 +9,9 @@ import { useCare } from '@hooks/useCare';
 import { RootStackParamList } from '@navigation/types';
 import { CareRecord, filesLabel, formatDate, TYPE_LABELS, UNKNOWN_DOCTOR, UNKNOWN_HOSPITAL } from '@utils/care.format';
 import { COLORS } from '@config/colors.config';
-import { FONT_SIZES } from '@config/typography.config';
+import { TYPO } from '@config/typography.config';
 import { RADIUS, SPACING } from '@config/spacing.config';
+import { hs, ms, ws } from '@config/measurements.config';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Folder'>;
 type Tab = 'records' | 'tests' | 'bills';
@@ -70,7 +71,7 @@ const FolderScreen = ({ route, navigation }: Props) => {
       }
     >
       {!category && !bills && (
-        <AppText variant="secondary" size={FONT_SIZES.xs}>
+        <AppText style={styles.meta}>
           {crumbs}
         </AppText>
       )}
@@ -83,14 +84,16 @@ const FolderScreen = ({ route, navigation }: Props) => {
             onPress={() => navigation.push('Folder', { hospital, doctor: d })}
             accessibilityRole="button"
           >
-            <Folder size={22} color={COLORS.text.primary} />
+            <View style={styles.tile}>
+              <Folder size={ms(22)} color={COLORS.primary} />
+            </View>
             <View style={styles.flex}>
-              <AppText bold>{d}</AppText>
-              <AppText variant="secondary" size={FONT_SIZES.xs}>
+              <AppText style={styles.title}>{d}</AppText>
+              <AppText style={styles.meta}>
                 {list.filter((r) => (r.doctor ?? UNKNOWN_DOCTOR) === d).length} items
               </AppText>
             </View>
-            <ChevronRight size={18} color={COLORS.text.secondary} />
+            <ChevronRight size={ms(18)} color={COLORS.text.muted} />
           </TouchableOpacity>
         ))
       ) : (
@@ -109,18 +112,20 @@ const FolderScreen = ({ route, navigation }: Props) => {
           {shown.map((r) => (
             <TouchableOpacity
               key={r.id}
-              style={styles.card}
+              style={[styles.card, styles.recordCard]}
               onPress={() => navigation.navigate('Record', { recordId: r.id, readOnly })}
               accessibilityRole="button"
             >
-              <DocThumb doc={r.files[0]} size={48} />
+              <DocThumb doc={r.files[0]} size={ms(52)} height={ms(64)} />
               <View style={[styles.flex, styles.gap]}>
-                <AppText bold>{TYPE_LABELS[r.type]}</AppText>
-                <AppText variant="secondary" size={FONT_SIZES.xs}>
-                  {[formatDate(r.date), filesLabel(r), r.note && `“${r.note}”`].filter(Boolean).join(' · ')}
-                </AppText>
+                <View style={styles.titleRow}>
+                  <AppText style={[styles.title, styles.flex]}>{TYPE_LABELS[r.type]}</AppText>
+                  <AppText style={styles.meta}>{formatDate(r.date)}</AppText>
+                </View>
+                <AppText style={styles.meta}>{filesLabel(r)}</AppText>
+                {!!r.note && <AppText style={styles.note}>{`“${r.note}”`}</AppText>}
                 {(category || bills) && (
-                  <AppText variant="secondary" size={FONT_SIZES.xs}>
+                  <AppText style={styles.meta}>
                     {[r.hospital, r.doctor].filter(Boolean).join(' › ')}
                   </AppText>
                 )}
@@ -145,11 +150,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.md,
-    padding: SPACING.md,
+    padding: ws(14),
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADIUS.lg,
   },
+  recordCard: { alignItems: 'flex-start', padding: SPACING.md },
+  tile: {
+    width: ms(44),
+    height: ms(44),
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  title: { ...TYPO.cardTitle, color: COLORS.text.primary },
+  meta: { ...TYPO.caption, color: COLORS.text.secondary, marginTop: hs(2) },
+  note: { ...TYPO.body, color: COLORS.text.secondary },
 });
 
 export default FolderScreen;

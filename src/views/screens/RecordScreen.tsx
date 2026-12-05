@@ -6,15 +6,16 @@ import Toast from 'react-native-toast-message';
 import { FileText, Sparkles } from 'lucide-react-native';
 import AppButton from '@components/AppButton';
 import AppText from '@components/AppText';
-import { Chip, DocThumb, Empty, Note, Screen } from '@components/CareUI';
+import { Card, Chip, DocThumb, Empty, Note, Screen } from '@components/CareUI';
 import careService from '@api/care/care.service';
 import { getErrorMessage } from '@api/auth/auth.service';
 import { useCare } from '@hooks/useCare';
 import { RootStackParamList } from '@navigation/types';
 import { formatDate, isPdf, TYPE_LABELS } from '@utils/care.format';
 import { COLORS } from '@config/colors.config';
-import { FONT_SIZES } from '@config/typography.config';
+import { TYPO } from '@config/typography.config';
 import { RADIUS, SPACING } from '@config/spacing.config';
+import { hs, ms } from '@config/measurements.config';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Record'>;
 
@@ -79,8 +80,8 @@ const RecordScreen = ({ route, navigation }: Props) => {
     >
       {isPdf(file) ? (
         <TouchableOpacity style={[styles.preview, styles.center]} onPress={openPdf} accessibilityRole="button">
-          <FileText size={44} color={COLORS.text.secondary} />
-          <AppText variant="secondary" size={FONT_SIZES.sm}>
+          <FileText size={ms(40)} color={COLORS.text.muted} />
+          <AppText style={styles.fileName}>
             {file.file.name}
           </AppText>
           <AppButton label="Open PDF" size="sm" variant="outline" loading={opening} onPress={openPdf} />
@@ -108,7 +109,7 @@ const RecordScreen = ({ route, navigation }: Props) => {
               accessibilityLabel={`Page ${i + 1}`}
               accessibilityState={{ selected: i === page }}
             >
-              <DocThumb doc={f} size={56} height={44} style={i === page && styles.thumbActive} />
+              <DocThumb doc={f} size={ms(60)} height={ms(52)} style={i === page && styles.thumbActive} />
             </TouchableOpacity>
           ))}
         </View>
@@ -118,12 +119,12 @@ const RecordScreen = ({ route, navigation }: Props) => {
         <Note>
           <View style={styles.aiRow}>
             <Sparkles size={18} color={COLORS.text.primary} />
-            <AppText bold size={FONT_SIZES.sm} style={styles.flex}>
+            <AppText style={[styles.source, styles.flex]}>
               AI is reading this record
             </AppText>
             <ActivityIndicator size="small" color={COLORS.text.primary} />
           </View>
-          <AppText variant="secondary" size={FONT_SIZES.xs}>
+          <AppText style={styles.meta}>
             {record.category === 'Detecting…'
               ? `It will file it under the right body area${record.doctor ? '' : ' and add the doctor'}.`
               : 'It will add the doctor from the document.'}{' '}
@@ -131,25 +132,25 @@ const RecordScreen = ({ route, navigation }: Props) => {
           </AppText>
         </Note>
       )}
-      <View style={styles.chips}>
-        <Chip label={record.category} tone="dark" />
-        <Chip label={TYPE_LABELS[record.type]} tone="outline" />
-      </View>
-      <View>
-        <AppText bold>{[record.hospital, record.doctor].filter(Boolean).join(' › ')}</AppText>
-        <AppText variant="secondary" size={FONT_SIZES.sm}>
-          {formatDate(record.date)}
-          {record.addedBy ? ` · added by ${record.addedBy}` : ''}
-        </AppText>
-      </View>
-      {!!record.note && (
-        <Note>
-          <AppText variant="secondary" size={FONT_SIZES.xs}>
-            Note
+      <Card style={styles.details}>
+        <View style={styles.chips}>
+          <Chip label={record.category} tone="dark" />
+          <Chip label={TYPE_LABELS[record.type]} tone="outline" />
+        </View>
+        <View>
+          <AppText style={styles.source}>{[record.hospital, record.doctor].filter(Boolean).join(' › ')}</AppText>
+          <AppText style={styles.meta}>
+            {formatDate(record.date)}
+            {record.addedBy ? ` · added by ${record.addedBy}` : ''}
           </AppText>
-          <AppText size={FONT_SIZES.sm}>{record.note}</AppText>
-        </Note>
-      )}
+        </View>
+        {!!record.note && (
+          <Note>
+            <AppText style={styles.noteLabel}>Note</AppText>
+            <AppText style={styles.noteText}>{record.note}</AppText>
+          </Note>
+        )}
+      </Card>
     </Screen>
   );
 };
@@ -158,11 +159,23 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   row: { flexDirection: 'row', gap: SPACING.sm },
   center: { alignItems: 'center', justifyContent: 'center', gap: SPACING.sm },
-  preview: { height: 340, borderRadius: RADIUS.lg, backgroundColor: COLORS.background },
-  image: { width: '100%', height: 340 },
+  preview: {
+    height: hs(360),
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  image: { width: '100%', height: hs(358) },
+  fileName: { ...TYPO.body, color: COLORS.text.secondary },
   thumbs: { flexDirection: 'row', gap: SPACING.sm, flexWrap: 'wrap' },
   thumbActive: { borderColor: COLORS.primary, borderWidth: 2 },
-  chips: { flexDirection: 'row', gap: SPACING.sm },
+  details: { gap: SPACING.md },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
+  source: { ...TYPO.cardTitle, color: COLORS.text.primary },
+  meta: { ...TYPO.caption, color: COLORS.text.secondary, marginTop: hs(2) },
+  noteLabel: { ...TYPO.chip, color: COLORS.text.secondary },
+  noteText: { ...TYPO.body, color: COLORS.text.primary },
   aiRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
 });
 

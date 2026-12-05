@@ -10,7 +10,12 @@ import {
   ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { HeartPulse } from 'lucide-react-native';
 import { COLORS } from '@config/colors.config';
+import { TYPO } from '@config/typography.config';
+import { RADIUS, SPACING } from '@config/spacing.config';
+import { ms } from '@config/measurements.config';
+import { Card } from '@views/components/CareUI';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '@navigation/types';
@@ -83,19 +88,23 @@ const RegisterScreen = () => {
     <KeyboardAvoidingView style={styles.mainContainer} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <StatusBar barStyle="dark-content" />
       <ScrollView
-        contentContainerStyle={[styles.container, { paddingTop: insets.top + 30, paddingBottom: insets.bottom + 30 }]}
+        contentContainerStyle={[styles.container, { paddingTop: insets.top + SPACING.xl, paddingBottom: insets.bottom + SPACING.xl }]}
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.header}>
-          <AppText bold size={32} style={styles.title}>
+          <View style={styles.brandTile}>
+            <HeartPulse size={ms(28)} color={COLORS.primary} />
+          </View>
+          <AppText style={styles.title}>
             Create Account
           </AppText>
-          <AppText variant="secondary" size={16}>
+          <AppText style={styles.subtitle}>
             {otp.sentTo ? `Enter the OTP sent to ${otp.sentTo}` : 'Sign up to get started'}
           </AppText>
         </View>
 
         <View style={styles.form}>
+          <Card style={styles.card}>
           {!otp.sentTo ? (
             <>
               <AppInput
@@ -131,7 +140,7 @@ const RegisterScreen = () => {
                 error={errors.age}
               />
               {error ? (
-                <AppText variant="error" style={styles.serverError}>
+                <AppText style={styles.serverError}>
                   {error}
                 </AppText>
               ) : null}
@@ -153,34 +162,35 @@ const RegisterScreen = () => {
                 error={errors.code}
               />
               {otp.simulated && (
-                <AppText variant="secondary" size={13} style={styles.center}>
+                <AppText style={styles.hint}>
                   Demo: no SMS is sent yet. The OTP is 1234.
                 </AppText>
               )}
               {error ? (
-                <AppText variant="error" style={styles.serverError}>
+                <AppText style={styles.serverError}>
                   {error}
                 </AppText>
               ) : null}
               <AppButton label="Verify and sign up" onPress={() => verify()} loading={loading} disabled={loading} fullWidth size="lg" />
               <View style={styles.otpLinks}>
                 <TouchableOpacity onPress={editDetails} accessibilityRole="button">
-                  <AppText variant="green" bold>
+                  <AppText style={styles.link}>
                     Edit details
                   </AppText>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => otp.send(otp.sentTo!)} disabled={otp.sending} accessibilityRole="button">
-                  <AppText variant="green" bold>
+                  <AppText style={styles.link}>
                     {otp.sending ? 'Sending…' : 'Resend OTP'}
                   </AppText>
                 </TouchableOpacity>
               </View>
             </>
           )}
+          </Card>
 
           <TouchableOpacity style={styles.linkRow} onPress={() => navigation.goBack()}>
-            <AppText variant="secondary">Already have an account? </AppText>
-            <AppText variant="green" bold>
+            <AppText style={styles.linkLead}>Already have an account? </AppText>
+            <AppText style={styles.link}>
               Login
             </AppText>
           </TouchableOpacity>
@@ -193,28 +203,58 @@ const RegisterScreen = () => {
 const styles = StyleSheet.create({
   mainContainer: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.background,
   },
   container: {
     flexGrow: 1,
-    paddingHorizontal: 30,
+    paddingHorizontal: SPACING.lg,
     justifyContent: 'center',
   },
   header: {
-    marginBottom: 32,
+    marginBottom: SPACING.xl,
+    gap: SPACING.sm,
+  },
+  brandTile: {
+    width: ms(56),
+    height: ms(56),
+    borderRadius: RADIUS.xl,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.sm,
   },
   title: {
-    color: COLORS.secondary,
-    marginBottom: 8,
+    ...TYPO.display,
+    color: COLORS.text.primary,
+  },
+  subtitle: {
+    ...TYPO.body,
+    color: COLORS.text.secondary,
   },
   form: {
-    gap: 18,
+    gap: SPACING.lg,
+  },
+  card: {
+    padding: SPACING.lg,
+    gap: SPACING.lg,
   },
   serverError: {
+    ...TYPO.caption,
+    color: COLORS.text.error,
     textAlign: 'center',
   },
-  center: {
+  hint: {
+    ...TYPO.caption,
+    color: COLORS.text.secondary,
     textAlign: 'center',
+  },
+  link: {
+    ...TYPO.bodyStrong,
+    color: COLORS.primary,
+  },
+  linkLead: {
+    ...TYPO.body,
+    color: COLORS.text.secondary,
   },
   otpLinks: {
     flexDirection: 'row',
@@ -223,6 +263,8 @@ const styles = StyleSheet.create({
   linkRow: {
     flexDirection: 'row',
     justifyContent: 'center',
+    alignItems: 'center',
+    minHeight: ms(44),
   },
 });
 
