@@ -5,12 +5,10 @@ import {
   View,
   TouchableOpacity,
   Keyboard,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
 } from 'react-native';
-import crashlytics from '@react-native-firebase/crashlytics';
 import Config from 'react-native-config';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HeartPulse } from 'lucide-react-native';
@@ -26,7 +24,7 @@ import { useAppDispatch, useAppSelector } from '@redux/hooks';
 import { clearError } from '@redux/slices/auth/auth.slice';
 import { login } from '@redux/slices/auth/auth.thunk';
 import { selectAuthError, selectAuthLoading } from '@redux/slices/auth/auth.selector';
-import AppInput from '@views/components/AppInput';
+import OtpInput from '@views/components/OtpInput';
 import AppButton from '@views/components/AppButton';
 import AppText from '@views/components/AppText';
 import PhoneNumberInput, { PhoneNumberValue } from '@views/components/PhoneNumberInput';
@@ -60,24 +58,18 @@ const LoginScreen = () => {
     await otp.send(toE164(phone));
   };
 
-  const verify = () => {
-    if (code.length !== OTP_LENGTH) return setErrors({ code: `Enter the ${OTP_LENGTH} digit OTP` });
+  // Runs by itself when the last OTP box is filled; the button is there for a retry.
+  const verify = (entered = code) => {
+    if (entered.length !== OTP_LENGTH) return setErrors({ code: `Enter the ${OTP_LENGTH} digit OTP` });
     Keyboard.dismiss();
     // On success the navigator switches to the app because the user is now set.
-    dispatch(login({ phone: otp.sentTo!, otp: code }));
+    dispatch(login({ phone: otp.sentTo!, otp: entered }));
   };
 
   const changeNumber = () => {
     otp.reset();
     setCode('');
     dispatch(clearError());
-  };
-
-  const testCrash = () => {
-    Alert.alert('Test Crash', 'The app will now crash to test Firebase Crashlytics integration.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Crash', onPress: () => crashlytics().crash() },
-    ]);
   };
 
   const error = otp.error ?? serverError;
@@ -123,19 +115,17 @@ const LoginScreen = () => {
             </>
           ) : (
             <>
-              <AppInput
-                label="OTP"
-                placeholder={'•'.repeat(OTP_LENGTH)}
+              <OtpInput
                 value={code}
-                onChangeText={(v) => {
-                  setCode(v.replace(/\D/g, ''));
+                onChange={(v) => {
+                  setCode(v);
                   setErrors({});
+                  dispatch(clearError());
                 }}
-                keyboardType="number-pad"
-                maxLength={OTP_LENGTH}
-                autoComplete="sms-otp"
-                textContentType="oneTimeCode"
+                onComplete={verify}
+                length={OTP_LENGTH}
                 autoFocus
+                disabled={loading}
                 error={errors.code}
               />
               {otp.simulated && (
@@ -148,7 +138,7 @@ const LoginScreen = () => {
                   {error}
                 </AppText>
               ) : null}
-              <AppButton label="Verify and log in" onPress={verify} loading={loading} disabled={loading} fullWidth size="lg" />
+              <AppButton label="Verify and log in" onPress={() => verify()} loading={loading} disabled={loading} fullWidth size="lg" />
               <View style={styles.otpLinks}>
                 <TouchableOpacity onPress={changeNumber} accessibilityRole="button">
                   <AppText style={styles.link}>
@@ -172,11 +162,6 @@ const LoginScreen = () => {
             </AppText>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.crashButton} onPress={testCrash}>
-            <AppText variant="secondary" style={styles.crashButtonText}>
-              Test Crash
-            </AppText>
-          </TouchableOpacity>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -248,15 +233,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     minHeight: ms(44),
-  },
-  crashButton: {
-    alignItems: 'center',
-    paddingVertical: SPACING.sm,
-  },
-  crashButtonText: {
-    ...TYPO.caption,
-    color: COLORS.text.muted,
-    textDecorationLine: 'underline',
   },
 });
 

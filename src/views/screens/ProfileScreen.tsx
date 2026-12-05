@@ -1,224 +1,94 @@
-import React, { useEffect } from 'react';
-import {
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  View,
-  Text,
-  TouchableOpacity,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import React from 'react';
+import { Alert, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { LogOut } from 'lucide-react-native';
 import { COLORS } from '@config/colors.config';
 import { TYPO } from '@config/typography.config';
+import { hs } from '@config/measurements.config';
 import { RADIUS, SPACING } from '@config/spacing.config';
-import { hs, ms, ws } from '@config/measurements.config';
-import { Card } from '@views/components/CareUI';
-import AppText from '@views/components/AppText';
+import AppText from '@components/AppText';
+import AppButton from '@components/AppButton';
+import { Card, Screen } from '@components/CareUI';
 import { useAppSelector, useAppDispatch } from '@redux/hooks';
 import { selectUser } from '@redux/slices/auth/auth.selector';
 import { logout } from '@redux/slices/auth/auth.thunk';
-import { useFcmToken } from '@hooks/getFcmToken';
+import { useAppNavigation } from '@navigation/types';
 
 const ProfileScreen = () => {
-  const insets = useSafeAreaInsets();
+  const nav = useAppNavigation();
   const user = useAppSelector(selectUser);
   const dispatch = useAppDispatch();
   const { t, i18n } = useTranslation();
 
-  const changeLanguage = (lng: string) => {
-    i18n.changeLanguage(lng);
-  };
+  // Ask first: logging out by mistake in the ER would mean logging in again under stress.
+  const confirmLogout = () =>
+    Alert.alert('Log out?', 'You will need your mobile number and OTP to log in again.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: t('logout'), style: 'destructive', onPress: () => dispatch(logout()) },
+    ]);
 
-  const handleLogout = () => {
-    dispatch(logout());
-  };
-  const { fcmToken, loading, error } = useFcmToken();
-
-  useEffect(() => {
-    if (fcmToken) {
-      console.log('✅ FCM Token:', fcmToken);
-    }
-    if (error) {
-      console.log('❌ FCM Error:', error);
-    }
-  }, [fcmToken, error]);
+  const languages = [
+    { code: 'en', label: t('english') },
+    { code: 'tn', label: t('tamil') },
+  ];
 
   return (
-    <View style={[styles.mainContainer, {
-      paddingTop: insets.top,
-      paddingLeft: insets.left,
-      paddingRight: insets.right
-    }]}>
-      <StatusBar
-        barStyle="dark-content"
-      />
-      <ScrollView contentContainerStyle={styles.container}>
-        <AppText style={styles.title}>Profile</AppText>
-        <View style={styles.content}>
-            <Card style={styles.infoCard}>
-                <View style={styles.infoRow}>
-                  <AppText style={styles.infoLabel}>Name</AppText>
-                  <AppText style={styles.infoValue}>{user?.name ?? 'N/A'}</AppText>
-                </View>
-                <View style={[styles.infoRow, styles.infoDivider]}>
-                  <AppText style={styles.infoLabel}>Mobile number</AppText>
-                  <AppText style={styles.infoValue}>{user?.phone ?? 'N/A'}</AppText>
-                </View>
-            </Card>
-
-            <Card>
-                <AppText style={styles.sectionLabel}>{t('language')}</AppText>
-                <View style={styles.languageContainer}>
-                  <TouchableOpacity
-                    style={[styles.langButton, i18n.language === 'en' && styles.activeLang]}
-                    onPress={() => changeLanguage('en')}
-                  >
-                    <AppText style={[styles.langText, i18n.language === 'en' && styles.activeLangText]}>{t('english')}</AppText>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.langButton, i18n.language === 'tn' && styles.activeLang]}
-                    onPress={() => changeLanguage('tn')}
-                  >
-                    <AppText style={[styles.langText, i18n.language === 'tn' && styles.activeLangText]}>{t('tamil')}</AppText>
-                  </TouchableOpacity>
-                </View>
-            </Card>
-
-            <TouchableOpacity
-                style={styles.logoutButton}
-                onPress={handleLogout}
-            >
-                <LogOut size={ms(18)} color={COLORS.text.primary} />
-                <AppText style={styles.logoutText}>{t('logout')}</AppText>
-            </TouchableOpacity>
-
-            <View style={styles.tokenContainer}>
-              <Text style={styles.tokenLabel}>FCM Token Status:</Text>
-              {loading ? (
-                <Text style={styles.tokenValue}>Loading...</Text>
-              ) : error ? (
-                <Text style={[styles.tokenValue, styles.tokenError]}>{error}</Text>
-              ) : (
-                <Text
-                  numberOfLines={2}
-                  selectable
-                  style={styles.tokenValue}
-                >
-                  {fcmToken || 'No Token'}
-                </Text>
-              )}
-            </View>
+    <Screen
+      title="Profile"
+      onBack={nav.goBack}
+      footer={<AppButton label={t('logout')} variant="outline" fullWidth onPress={confirmLogout} />}
+    >
+      <Card style={styles.infoCard}>
+        <View style={styles.infoRow}>
+          <AppText style={styles.infoLabel}>Name</AppText>
+          <AppText style={styles.infoValue}>{user?.name ?? 'N/A'}</AppText>
         </View>
-      </ScrollView>
-    </View>
+        <View style={[styles.infoRow, styles.infoDivider]}>
+          <AppText style={styles.infoLabel}>Mobile number</AppText>
+          <AppText style={styles.infoValue}>{user?.phone ?? 'N/A'}</AppText>
+        </View>
+      </Card>
+      <Card>
+        <AppText style={styles.infoLabel}>{t('language')}</AppText>
+        <View style={styles.languages}>
+          {languages.map((l) => {
+            const active = i18n.language === l.code;
+            return (
+              <TouchableOpacity
+                key={l.code}
+                style={[styles.lang, active && styles.langActive]}
+                onPress={() => i18n.changeLanguage(l.code)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+              >
+                <AppText style={[styles.langText, active && styles.langTextActive]}>{l.label}</AppText>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </Card>
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  mainContainer: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
-  container: {
-    flexGrow: 1,
-    paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.md,
-    paddingBottom: SPACING.xxxl,
-  },
-  title: {
-    ...TYPO.pageTitle,
-    color: COLORS.text.primary,
-    marginBottom: SPACING.lg,
-  },
-  content: {
-    flex: 1,
-    gap: SPACING.md,
-  },
-  infoCard: {
-    paddingVertical: SPACING.xs,
-    gap: 0,
-  },
-  infoRow: {
-    paddingVertical: SPACING.md,
-    gap: hs(2),
-  },
-  infoDivider: {
-    borderTopWidth: 1,
-    borderTopColor: COLORS.divider,
-  },
-  infoLabel: {
-    ...TYPO.caption,
-    color: COLORS.text.secondary,
-  },
-  infoValue: {
-    ...TYPO.cardTitle,
-    color: COLORS.text.primary,
-  },
-  sectionLabel: {
-    ...TYPO.label,
-    color: COLORS.text.secondary,
-  },
-  // Neutral: red is reserved for allergy / emergency.
-  logoutButton: {
-    marginTop: 'auto',
-    minHeight: hs(52),
-    flexDirection: 'row',
-    gap: SPACING.sm,
-    backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.lg,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  logoutText: {
-    ...TYPO.button,
-    color: COLORS.text.primary,
-  },
-  tokenContainer: {
-    width: '100%',
-    padding: ws(14),
-    backgroundColor: COLORS.surfaceMuted,
-    borderRadius: RADIUS.lg,
-  },
-  tokenLabel: {
-    ...TYPO.label,
-    color: COLORS.text.secondary,
-    marginBottom: SPACING.xs,
-  },
-  tokenValue: {
-    ...TYPO.caption,
-    color: COLORS.text.primary,
-  },
-  tokenError: {
-    color: COLORS.text.error,
-  },
-  languageContainer: {
-    flexDirection: 'row',
-    gap: SPACING.sm,
-  },
-  langButton: {
+  infoCard: { paddingVertical: SPACING.xs, gap: 0 },
+  infoRow: { paddingVertical: SPACING.md, gap: hs(2) },
+  infoDivider: { borderTopWidth: 1, borderTopColor: COLORS.divider },
+  infoLabel: { ...TYPO.caption, color: COLORS.text.secondary },
+  infoValue: { ...TYPO.cardTitle, color: COLORS.text.primary },
+  languages: { flexDirection: 'row', gap: SPACING.sm },
+  lang: {
     minHeight: hs(36),
     justifyContent: 'center',
     paddingHorizontal: SPACING.lg,
     borderRadius: RADIUS.full,
-    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderStrong,
+    backgroundColor: COLORS.surface,
   },
-  activeLang: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
-  },
-  langText: {
-    ...TYPO.chip,
-    color: COLORS.text.primary,
-  },
-  activeLangText: {
-    color: COLORS.white,
-  },
+  langActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  langText: { ...TYPO.chip, color: COLORS.text.primary },
+  langTextActive: { ...TYPO.chip, color: COLORS.white },
 });
 
 export default ProfileScreen;

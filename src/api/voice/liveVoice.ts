@@ -3,6 +3,7 @@ import Config from 'react-native-config';
 import { AudioBufferQueueSourceNode, AudioContext, AudioManager, AudioRecorder } from 'react-native-audio-api';
 import api from '@api/interceptor';
 import { API_ENDPOINTS, TOKEN_KEYS } from '@constants/api.enums';
+import { toFloat } from '@utils/pcm';
 
 // Live speech-to-speech with the "Saathi" agent of aithon-agent-service.
 // Protocol: aithon-agent-service/app/voice/live.py (WS /v1/voice). Mic goes up as PCM16 mono 16 kHz binary frames;
@@ -167,16 +168,22 @@ export class LiveVoice {
   cancel = (actionId: string) => this.send({ type: 'cancel', action_id: actionId });
 
   private play(data: ArrayBuffer) {
-    this.ctx ??= new AudioContext({ sampleRate: SPEECH_RATE });
+    if (!this.ctx) {
+      this.ctx = new AudioContext({ sampleRate: SPEECH_RATE });
+      console.log('[Voice] playback context rate:', this.ctx.sampleRate);
+    }
     if (!this.queue) {
       this.queue = this.ctx.createBufferQueueSource();
       this.queue.connect(this.ctx.destination);
       this.queue.start();
     }
+    // Many Android devices ignore the requested 24 kHz and run the output at their native rate (often 48 kHz),
+    // and the queue node does not resample: 24 kHz speech then plays twice as fast. So convert each chunk to the
+    // rate the context actually runs at.
+    const outRate = this.ctx.sampleRate;
     const pcm = new Int16Array(data);
-    const buffer = this.ctx.createBuffer(1, pcm.length, SPEECH_RATE);
-    const samples = new Float32Array(pcm.length);
-    for (let i = 0; i < pcm.length; i++) samples[i] = pcm[i] / 0x8000;
+    const samples = toFloat(pcm, SPEECH_RATE, outRate);
+    const buffer = this.ctx.createBuffer(1, samples.length, outRate);
     buffer.copyToChannel(samples, 0);
     this.queue.enqueueBuffer(buffer);
   }

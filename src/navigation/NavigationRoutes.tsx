@@ -24,8 +24,7 @@ import { useAppDispatch, useAppSelector } from "@redux/hooks";
 import { logout } from "@redux/slices/auth/auth.thunk";
 import { SESSION_EXPIRED_EVENT } from "@api/interceptor";
 import { selectIsLoggedIn } from "@redux/slices/auth/auth.selector";
-import { View, ActivityIndicator, DeviceEventEmitter } from "react-native";
-import { COLORS } from "@config/colors.config";
+import { DeviceEventEmitter } from "react-native";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<BottomTabParamList>();
@@ -45,16 +44,13 @@ const TabNavigator = () => {
 };
 
 import { navigationRef } from "./RootNavigation";
+import HomeSkeleton from "@components/HomeSkeleton";
 
 // Logged in: first run goes to Setup until there is a patient and a care session.
 const CareStack = () => {
   const { patient, session, loading, error } = useCare();
   if (loading && !patient) {
-    return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-        <ActivityIndicator color={COLORS.primary} />
-      </View>
-    );
+    return <HomeSkeleton />;
   }
   const needsSetup = !error && (!patient || !session);
   return (
