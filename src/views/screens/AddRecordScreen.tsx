@@ -1,197 +1,309 @@
 import React, { useEffect, useState } from 'react';
-import { Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Image, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
-import { Asset, ImagePickerResponse, launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import { ImagePickerResponse, launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import { errorCodes, isErrorWithCode, pick, types } from '@react-native-documents/picker';
 import Toast from 'react-native-toast-message';
-import { Camera, Images, X } from 'lucide-react-native';
+import { X } from 'lucide-react-native';
 import AppButton from '@components/AppButton';
 import AppInput from '@components/AppInput';
 import AppDatePicker from '@components/AppDatePicker';
+import AppDropdown from '@components/AppDropdown';
 import AppText from '@components/AppText';
-import { Chip, Chips, Note, Screen, SectionTitle } from '@components/CareUI';
+import { Chip, Chips, Screen, SectionTitle } from '@components/CareUI';
 import careService from '@api/care/care.service';
-import { DocumentKind, ProviderType } from '@api/care/care.types';
 import { getErrorMessage } from '@api/auth/auth.service';
 import { useCare } from '@hooks/useCare';
+import { useAppSelector } from '@redux/hooks';
+import { selectUser } from '@redux/slices/auth/auth.selector';
 import { BottomTabParamList } from '@navigation/types';
-import { KIND_LABELS, PROVIDER_TYPE_LABELS } from '@utils/care.format';
+import { CATEGORIES, TYPE_LABELS, TYPE_TO_KIND, UNKNOWN_HOSPITAL } from '@utils/care.format';
+import { RecordType } from '@utils/recordStore';
 import { COLORS } from '@config/colors.config';
 import { FONT_SIZES } from '@config/typography.config';
 import { RADIUS, SPACING } from '@config/spacing.config';
 
 type Props = BottomTabScreenProps<BottomTabParamList, 'Add'>;
+type PickedFile = { uri: string; name: string; type: string };
 
 const PICK_OPTIONS = { mediaType: 'photo' as const, quality: 0.7 as const, maxWidth: 2000, maxHeight: 2000 };
+const NEW = '__new__';
 
-// Paper → digital: photograph each page, tag who it is from, upload. The backend reads it in the background.
-// ponytail: photos only; PDF upload needs a document picker (@react-native-documents/picker + native rebuild).
+// F1-3 Add record: several photos + PDFs at once; pick category, type, hospital, doctor, date; optional note.
+// No AI extraction is shown: the app files and shows originals.
 const AddRecordScreen = ({ route, navigation }: Props) => {
-  const { session, history, refresh } = useCare();
-  const [files, setFiles] = useState<Asset[]>([]);
-  const [kind, setKind] = useState<DocumentKind>('prescription');
-  const [providerName, setProviderName] = useState('');
-  const [providerType, setProviderType] = useState<ProviderType>('hospital');
-  const [docDate, setDocDate] = useState<Date | null>(null);
-  const [uploading, setUploading] = useState(false);
+  const user = useAppSelector(selectUser);
+  const { session, records, refresh, updateStore } = useCare();
+  const [files, setFiles] = useState<PickedFile[]>([]);
+  const [category, setCategory] = useState('General');
+  const [otherCategory, setOtherCategory] = useState<string | null>(null);
+  const [type, setType] = useState<RecordType>('prescription');
+  const [hospital, setHospital] = useState('');
+  const [newHospital, setNewHospital] = useState(false);
+  const [doctor, setDoctor] = useState('');
+  const [newDoctor, setNewDoctor] = useState(false);
+  const [date, setDate] = useState<Date | null>(new Date());
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  // "Add record to this folder" pre-fills the provider.
+  const hospitals = [...new Set(records.map((r) => r.hospital).filter((h) => h !== UNKNOWN_HOSPITAL))];
+  const doctors = [...new Set(records.filter((r) => r.hospital === hospital && r.doctor).map((r) => r.doctor!))];
+  const noHospitals = hospitals.length === 0;
+
+  // "+ Add record to this folder" pre-fills hospital and doctor.
   useEffect(() => {
-    const name = route.params?.providerName;
-    if (!name) return;
-    setProviderName(name);
-    const known = history?.providers.find((p) => p.name === name);
-    if (known) setProviderType(known.type);
-  }, [route.params?.providerName, history?.providers]);
+    if (route.params?.hospital) {
+      setHospital(route.params.hospital);
+      setNewHospital(false);
+    }
+    if (route.params?.doctor) {
+      setDoctor(route.params.doctor);
+      setNewDoctor(false);
+    }
+  }, [route.params?.hospital, route.params?.doctor]);
 
-  const onPicked = (res: ImagePickerResponse) => {
+  const onPhotos = (res: ImagePickerResponse) => {
     if (res.errorCode) Toast.show({ type: 'error', text1: res.errorMessage || 'Could not open camera' });
-    if (res.assets?.length) setFiles((f) => [...f, ...res.assets!]);
+    const picked = (res.assets ?? []).map((a) => ({
+      uri: a.uri!,
+      name: a.fileName || `photo-${Date.now()}.jpg`,
+      type: a.type || 'image/jpeg',
+    }));
+    setFiles((f) => [...f, ...picked]);
   };
 
-  const upload = async () => {
+  const pickPdf = async () => {
+    try {
+      const res = await pick({ type: [types.pdf], allowMultiSelection: true });
+      setFiles((f) => [
+        ...f,
+        ...res.map((d) => ({ uri: d.uri, name: d.name || `record-${Date.now()}.pdf`, type: d.type || 'application/pdf' })),
+      ]);
+    } catch (e) {
+      if (!(isErrorWithCode(e) && e.code === errorCodes.OPERATION_CANCELED)) {
+        Toast.show({ type: 'error', text1: 'Could not open files' });
+      }
+    }
+  };
+
+  const finalCategory = otherCategory?.trim() || category;
+  const hospitalName = hospital.trim();
+  const doctorName = doctor.trim();
+  const target = [hospitalName, doctorName].filter(Boolean).join(' › ');
+
+  const save = async () => {
     if (!session || !files.length) return;
-    setUploading(true);
+    if (!hospitalName) return Toast.show({ type: 'error', text1: 'Choose the hospital' });
+    setSaving(true);
+    const recordId = `rec-${Date.now()}`;
     let done = 0;
     try {
-      for (const f of files) {
-        await careService.uploadDocument(session.id, {
-          uri: f.uri!,
-          name: f.fileName || `scan-${Date.now()}.jpg`,
-          type: f.type || 'image/jpeg',
-          kind,
-          source: 'scan',
-          providerName: providerName.trim() || undefined,
-          providerType,
-          docDate: docDate?.toISOString(),
+      for (const [page, f] of files.entries()) {
+        const doc = await careService.uploadDocument(session.id, {
+          ...f,
+          kind: TYPE_TO_KIND[type],
+          source: f.type === 'application/pdf' ? 'pdf' : 'scan',
+          providerName: hospitalName,
+          providerType: type === 'test' ? 'lab' : 'hospital',
+          docDate: date?.toISOString(),
         });
+        updateStore((s) => ({
+          ...s,
+          meta: {
+            ...s.meta,
+            [doc.id]: {
+              recordId,
+              page,
+              type,
+              category: finalCategory,
+              doctor: doctorName || null,
+              note: note.trim() || null,
+              addedBy: user?.name?.split(' ')[0] ?? null,
+            },
+          },
+        }));
         done++;
       }
-      Toast.show({ type: 'success', text1: `${done} record(s) added`, text2: 'Reading the details now…' });
       setFiles([]);
-      setDocDate(null);
-      refresh();
-      navigation.navigate('Home');
+      setNote('');
+      await refresh();
+      Toast.show({ type: 'success', text1: `Saved ${done} file${done > 1 ? 's' : ''}${target ? ` to ${target}` : ''}` });
+      navigation.getParent()?.navigate('Record', { recordId });
     } catch (e) {
       setFiles((f) => f.slice(done));
-      Toast.show({ type: 'error', text1: getErrorMessage(e, 'Upload failed'), text2: `${done} of ${files.length} uploaded` });
+      refresh();
+      Toast.show({ type: 'error', text1: getErrorMessage(e, 'Save failed'), text2: `${done} of ${files.length} saved` });
     } finally {
-      setUploading(false);
+      setSaving(false);
     }
   };
 
   return (
     <Screen
       title="Add record"
-      subtitle="Photograph each page of a prescription, report or discharge summary"
       footer={
         <AppButton
-          label={
-            files.length
-              ? `Save ${files.length} photo(s)${providerName.trim() ? ` to ${providerName.trim()}` : ''}`
-              : 'Add a photo first'
-          }
-          onPress={upload}
-          loading={uploading}
+          label={files.length ? `Save ${files.length} file${files.length > 1 ? 's' : ''}${target ? ` to ${target}` : ''}` : 'Add a photo or PDF first'}
+          onPress={save}
+          loading={saving}
           disabled={!files.length || !session}
           fullWidth
         />
       }
     >
+      <AppText variant="secondary" size={FONT_SIZES.xs}>
+        Files · {files.length} added
+      </AppText>
+      <View style={styles.files}>
+        {files.map((f, i) => (
+          <View key={`${f.uri}-${i}`}>
+            {f.type === 'application/pdf' ? (
+              <View style={[styles.tile, styles.center, styles.pdfTile]}>
+                <AppText bold size={FONT_SIZES.xs}>
+                  PDF
+                </AppText>
+              </View>
+            ) : (
+              <Image source={{ uri: f.uri }} style={styles.tile} />
+            )}
+            <TouchableOpacity
+              style={styles.remove}
+              onPress={() => setFiles((all) => all.filter((_, j) => j !== i))}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove file ${i + 1}`}
+            >
+              <X size={12} color={COLORS.white} />
+            </TouchableOpacity>
+          </View>
+        ))}
+        <TouchableOpacity
+          style={[styles.tile, styles.center, styles.addTile]}
+          onPress={() => launchImageLibrary({ ...PICK_OPTIONS, selectionLimit: 0 }, onPhotos)}
+          accessibilityRole="button"
+          accessibilityLabel="Add more files"
+        >
+          <AppText size={FONT_SIZES.xl}>+</AppText>
+        </TouchableOpacity>
+      </View>
       <View style={styles.row}>
-        <AppButton
-          label="Camera"
-          variant="secondary"
-          style={styles.flex}
-          leftIcon={<Camera size={18} color={COLORS.white} />}
-          onPress={() => launchCamera(PICK_OPTIONS, onPicked)}
-        />
+        <AppButton label="Camera" variant="outline" size="sm" style={styles.flex} onPress={() => launchCamera(PICK_OPTIONS, onPhotos)} />
         <AppButton
           label="Gallery"
           variant="outline"
+          size="sm"
           style={styles.flex}
-          leftIcon={<Images size={18} color={COLORS.primary} />}
-          onPress={() => launchImageLibrary({ ...PICK_OPTIONS, selectionLimit: 0 }, onPicked)}
+          onPress={() => launchImageLibrary({ ...PICK_OPTIONS, selectionLimit: 0 }, onPhotos)}
         />
+        <AppButton label="PDF / Files" variant="outline" size="sm" style={styles.flex} onPress={pickPdf} />
       </View>
 
-      {files.length > 0 && (
-        <ScrollView horizontal contentContainerStyle={styles.thumbs}>
-          {files.map((f, i) => (
-            <View key={`${f.uri}-${i}`}>
-              <Image source={{ uri: f.uri }} style={styles.thumb} />
-              <TouchableOpacity
-                style={styles.remove}
-                onPress={() => setFiles((all) => all.filter((_, j) => j !== i))}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove photo ${i + 1}`}
-              >
-                <X size={14} color={COLORS.white} />
-              </TouchableOpacity>
-            </View>
-          ))}
-        </ScrollView>
+      <SectionTitle>Category (body area)</SectionTitle>
+      <Chips>
+        {CATEGORIES.map((c) => (
+          <Chip
+            key={c}
+            label={c}
+            selected={otherCategory === null && category === c}
+            onPress={() => {
+              setCategory(c);
+              setOtherCategory(null);
+            }}
+          />
+        ))}
+        <Chip label="+ Other" selected={otherCategory !== null} onPress={() => setOtherCategory('')} />
+      </Chips>
+      {otherCategory !== null && (
+        <AppInput placeholder="e.g. Eyes" value={otherCategory} onChangeText={setOtherCategory} autoFocus />
       )}
 
       <SectionTitle>Record type</SectionTitle>
       <Chips>
-        {(Object.keys(KIND_LABELS) as DocumentKind[]).map((k) => (
-          <Chip key={k} label={k === 'other' ? 'Not sure' : KIND_LABELS[k]} selected={kind === k} onPress={() => setKind(k)} />
+        {(Object.keys(TYPE_LABELS) as RecordType[]).map((t) => (
+          <Chip key={t} label={TYPE_LABELS[t]} selected={type === t} onPress={() => setType(t)} />
         ))}
       </Chips>
 
-      <SectionTitle>From</SectionTitle>
-      {!!history?.providers.length && (
-        <Chips>
-          {history.providers.map((p) => (
-            <Chip
-              key={p.name}
-              label={p.name}
-              selected={providerName === p.name}
-              onPress={() => {
-                setProviderName(p.name);
-                setProviderType(p.type);
+      <View style={styles.row}>
+        <View style={styles.flex}>
+          {newHospital || noHospitals ? (
+            <AppInput label="Hospital" placeholder="e.g. Hospital A" value={hospital} onChangeText={setHospital} />
+          ) : (
+            <AppDropdown
+              label="Hospital"
+              placeholder="Choose"
+              data={[...hospitals.map((h) => ({ label: h, value: h })), { label: '+ New', value: NEW }]}
+              value={hospital || null}
+              onChange={(item) => {
+                const v = String(item.value);
+                setNewHospital(v === NEW);
+                setHospital(v === NEW ? '' : v);
+                setDoctor('');
+                setNewDoctor(false);
               }}
             />
-          ))}
-        </Chips>
-      )}
+          )}
+        </View>
+        <View style={styles.flex}>
+          {newDoctor || doctors.length === 0 ? (
+            <AppInput label="Doctor" placeholder="e.g. Dr. Kumar" value={doctor} onChangeText={setDoctor} />
+          ) : (
+            <AppDropdown
+              label="Doctor"
+              placeholder="Choose"
+              data={[...doctors.map((d) => ({ label: d, value: d })), { label: '+ New', value: NEW }]}
+              value={doctor || null}
+              onChange={(item) => {
+                const v = String(item.value);
+                setNewDoctor(v === NEW);
+                setDoctor(v === NEW ? '' : v);
+              }}
+            />
+          )}
+        </View>
+      </View>
+      <AppDatePicker label="Date" mode="date" value={date} onChange={setDate} maximumDate={new Date()} />
       <AppInput
-        placeholder="Hospital, lab or clinic name (or leave empty to read it from the record)"
-        value={providerName}
-        onChangeText={setProviderName}
+        label="Notes (optional)"
+        placeholder="e.g. Dose changed after June review. Bring to next neuro visit."
+        value={note}
+        onChangeText={setNote}
+        multiline
+        numberOfLines={3}
+        inputStyle={styles.notes}
       />
-      <Chips>
-        {(Object.keys(PROVIDER_TYPE_LABELS) as ProviderType[]).map((t) => (
-          <Chip key={t} label={PROVIDER_TYPE_LABELS[t]} selected={providerType === t} onPress={() => setProviderType(t)} />
-        ))}
-      </Chips>
-      <AppDatePicker label="Date on the record (optional)" mode="date" value={docDate} onChange={setDocDate} maximumDate={new Date()} />
-
-      <Note tone="info">
-        <AppText size={FONT_SIZES.sm}>
-          Photos are stored for this patient only. Details read from them stay hidden from the doctor until you check them.
-        </AppText>
-      </Note>
     </Screen>
   );
 };
 
+const TILE = 64;
+
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   row: { flexDirection: 'row', gap: SPACING.sm },
-  thumbs: { gap: SPACING.sm },
-  thumb: { width: 72, height: 96, borderRadius: RADIUS.md, backgroundColor: COLORS.background },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  files: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
+  tile: {
+    width: TILE,
+    height: TILE,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  pdfTile: { borderColor: COLORS.primary, borderWidth: 1.5, backgroundColor: COLORS.white },
+  addTile: { borderStyle: 'dashed', borderColor: COLORS.text.secondary, backgroundColor: COLORS.white },
   remove: {
     position: 'absolute',
     top: SPACING.xs,
     right: SPACING.xs,
-    width: 24,
-    height: 24,
+    width: 20,
+    height: 20,
     borderRadius: RADIUS.full,
     backgroundColor: COLORS.overlay,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  notes: { minHeight: 80, textAlignVertical: 'top' },
 });
 
 export default AddRecordScreen;

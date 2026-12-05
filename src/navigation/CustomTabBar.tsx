@@ -9,7 +9,7 @@ import {
 import AppText from "@views/components/AppText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Camera, FolderOpen, House, QrCode } from "lucide-react-native";
+import { Camera, Folder, House, Users } from "lucide-react-native";
 
 import { COLORS } from "@config/colors.config";
 import { useBottomTab } from "./BottomBarContext";
@@ -44,8 +44,7 @@ const CustomTabBar = ({ state, descriptors, navigation }: Props) => {
     ]).start();
   }, [isTabBarVisible, translateY, opacity]);
 
-  const icons: any = { Home: House, Records: FolderOpen, Add: Camera, Share: QrCode };
-  const labels: Record<string, string> = { Add: 'Scan' };
+  const icons: any = { Home: House, Records: Folder, Add: Camera, Family: Users };
 
   return (
     <Animated.View
@@ -93,9 +92,9 @@ const CustomTabBar = ({ state, descriptors, navigation }: Props) => {
 
                 <AppText style={[
                   styles.label,
-                  { color: isFocused ? COLORS.primary : "#4F4F4F" }
+                  { color: isFocused ? COLORS.primary : COLORS.text.secondary, fontWeight: isFocused ? "700" : "400" }
                 ]}>
-                  {labels[route.name] ?? route.name}
+                  {route.name}
                 </AppText>
               </View>
             </TouchableOpacity>

@@ -17,7 +17,7 @@ import { COLORS } from '@config/colors.config';
 
 | Token | Use |
 |---|---|
-| `COLORS.primary` / `primaryDark` / `primaryLight` | Brand dark blue — CTAs, active states, selected states |
+| `COLORS.primary` / `primaryDark` / `primaryLight` | Black — CTAs, active states, selected states (black and white, per Flow-Review v0.2) |
 | `COLORS.secondary` | Dark neutral — secondary buttons, headers |
 | `COLORS.background` | Screen background |
 | `COLORS.surface` | Card / sheet / input background (on top of `background`) |

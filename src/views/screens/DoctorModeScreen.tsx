@@ -1,25 +1,32 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import AppText from '@components/AppText';
-import { Empty, Screen } from '@components/CareUI';
+import { Empty, ListRow, Screen, SectionTitle } from '@components/CareUI';
 import { useCare } from '@hooks/useCare';
 import { useAppSelector } from '@redux/hooks';
 import { selectUser } from '@redux/slices/auth/auth.selector';
 import { RootStackParamList } from '@navigation/types';
-import { patientLine } from '@utils/care.format';
+import { formatMonth, patientLine } from '@utils/care.format';
 import { COLORS } from '@config/colors.config';
 import { FONT_SIZES } from '@config/typography.config';
 import { RADIUS, SPACING } from '@config/spacing.config';
-import { HistorySections } from './SummaryScreen';
+import { summaryParts } from './EmergencyScreen';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'DoctorMode'>;
 
-// Hand the phone to the doctor: read-only, no edit buttons. Exit needs a long press so it is not tapped by accident.
+// F2-3 Doctor Mode: read-only, large text, hold to exit.
+// ponytail: "screen stays awake" needs a keep-awake native module; not added yet.
 const DoctorModeScreen = ({ navigation }: Props) => {
-  const { history } = useCare();
+  const { patient, records, store, logShare } = useCare();
   const user = useAppSelector(selectUser);
-  const p = history?.patient;
+  const shownBy = user?.name?.split(' ')[0] ?? 'family';
+  const owner = store.family.find((f) => f.role === 'Owner');
+  const { categories, prescription, discharge } = summaryParts(records);
+
+  useEffect(() => {
+    logShare(`Doctor Mode opened by ${shownBy}`);
+  }, [logShare, shownBy]);
 
   return (
     <Screen
@@ -36,50 +43,79 @@ const DoctorModeScreen = ({ navigation }: Props) => {
       }
     >
       <View style={styles.banner}>
-        <AppText variant="white" bold size={FONT_SIZES.sm}>
+        <AppText variant="white" bold size={FONT_SIZES.xs}>
           DOCTOR MODE · read-only
         </AppText>
-        <AppText variant="white" size={FONT_SIZES.sm}>
-          Shown by {user?.name ?? 'caregiver'}
+        <AppText variant="white" bold size={FONT_SIZES.xs}>
+          Shown by {shownBy}
         </AppText>
       </View>
-      {p && (
-        <>
+      {patient && (
+        <View>
           <AppText bold size={FONT_SIZES.xxl}>
-            {p.name}
+            {patient.name}
           </AppText>
-          <AppText variant="secondary">{patientLine(p)}</AppText>
-        </>
+          <AppText variant="secondary">{patientLine(patient, store.bloodGroup, 'Blood ')}</AppText>
+        </View>
       )}
-      {history ? (
-        <HistorySections history={history} onOpenDocument={(id) => navigation.navigate('Document', { documentId: id, readOnly: true })} />
-      ) : (
-        <Empty text="Loading…" />
+      <View style={styles.allergy}>
+        <AppText bold size={FONT_SIZES.lg}>
+          {patient?.allergies.length ? `Allergy: ${patient.allergies.join(', ')}` : 'No known allergies recorded'}
+        </AppText>
+      </View>
+      {!!patient?.knownConditions.length && (
+        <AppText variant="secondary">Known: {patient.knownConditions.join(' · ')}</AppText>
       )}
+
+      <SectionTitle caps>Quick open</SectionTitle>
+      {prescription && (
+        <ListRow
+          title={`Latest prescription · ${formatMonth(prescription.date)}`}
+          onPress={() => navigation.navigate('Record', { recordId: prescription.id, readOnly: true })}
+        />
+      )}
+      {discharge && (
+        <ListRow
+          title={`Last discharge · ${formatMonth(discharge.date)}`}
+          onPress={() => navigation.navigate('Record', { recordId: discharge.id, readOnly: true })}
+        />
+      )}
+      {!prescription && !discharge && <Empty text="No prescription or discharge saved." />}
+
+      <SectionTitle caps>Records by category</SectionTitle>
+      {categories.map((c) => (
+        <ListRow
+          key={c.name}
+          title={`${c.name} · ${c.count}`}
+          onPress={() => navigation.navigate('Folder', { category: c.name, readOnly: true })}
+        />
+      ))}
+
       <AppText variant="secondary" size={FONT_SIZES.xs}>
-        Collected by the family from records of different providers. Includes details not yet checked by the family. Not a
-        diagnosis or treatment advice.
+        Tap to view the original photos or PDF.
+        {owner ? ` Caregiver contact: ${owner.name} (${owner.relation}).` : ''}
       </AppText>
     </Screen>
   );
 };
 
 const styles = StyleSheet.create({
+  banner: {
+    marginTop: SPACING.md,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.primary,
+    padding: SPACING.md,
+    borderRadius: RADIUS.md,
+  },
+  allergy: { borderWidth: 1.5, borderColor: COLORS.primary, borderRadius: RADIUS.md, padding: SPACING.md },
   exit: {
     minHeight: 52,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    borderWidth: 1.5,
+    borderColor: COLORS.primary,
     borderRadius: RADIUS.lg,
-  },
-  banner: {
-    marginTop: SPACING.lg,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    backgroundColor: COLORS.secondary,
-    padding: SPACING.md,
-    borderRadius: RADIUS.md,
   },
 });
 

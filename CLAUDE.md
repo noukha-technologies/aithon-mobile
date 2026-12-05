@@ -69,9 +69,13 @@ Read this first. Every feature decision gets checked against it.
   - Resources the mobile app uses: `/patients`, `/sessions` (+ `/checklist`, `/gaps`, `/history`, `/summary`, `/share`), `/sessions/:id/documents` (multipart upload, then **poll the list every 2–3 s** until nothing is `processing`), `/documents/:id`, `/facts/:id`, `/sessions/:id/facts/bulk-verify`.
   - Statuses to design for: document `processing / extracted / failed`; fact `pending / confirmed / edited / rejected`; session `collecting / ready / shared`.
 
-### Mobile screens (`src/views/screens`, wireframe: `docs/design/Caregiver App Flow Wireframe.html`)
+### Mobile screens: follow `docs/design/Flow-Review.pdf` (v0.2) strictly
 
-Setup (first run: patient + cardiology session) → tabs **Home / Records / Add / Share** → stack **Folder, Document (verify facts), Summary, DoctorMode (read-only, hold to exit), Profile**. All data comes from `useCare()` (`src/hooks/useCare.tsx`: first patient, latest session, history, and polling while documents are processing). API calls go through `src/api/care/care.service.ts`.
+Black and white UI. **No AI extraction is shown**: the app files the originals and shows them. Allergies and conditions come from the profile.
+Tabs: **Home (F2-1) / Records (F1-1) / Add (F1-3) / Family (F3-3)**. Stack: **Folder (F1-2), Record (F1-4/F2-4), Emergency (F2-2), DoctorMode (F2-3), Voice (F4-2), Setup, Profile**.
+Data: `useCare()` in `src/hooks/useCare.tsx`. Files come from the backend (documents in one hidden session per patient). Category, doctor, note, bill type, multi-file grouping, blood group, family and sharing history are stored **on the phone only** (`src/utils/recordStore.ts`, MMKV per user) because the backend has no fields for them yet.
+
+Known gaps vs the PDF: summary is shared as text + link, not a generated PDF. Voice uses the keyboard mic, not in-app speech-to-text, and there is no read-aloud. Pinch zoom works on iOS only. Doctor Mode doesn't keep the screen awake.
 
 ## Agent guardrails
 

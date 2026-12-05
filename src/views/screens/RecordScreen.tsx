@@ -1,0 +1,149 @@
+import React, { useEffect, useState } from 'react';
+import { Image, ImageURISource, Linking, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import Config from 'react-native-config';
+import Toast from 'react-native-toast-message';
+import { FileText } from 'lucide-react-native';
+import AppButton from '@components/AppButton';
+import AppText from '@components/AppText';
+import { Chip, DocThumb, Empty, Note, Screen } from '@components/CareUI';
+import careService from '@api/care/care.service';
+import { getErrorMessage } from '@api/auth/auth.service';
+import { useCare } from '@hooks/useCare';
+import { RootStackParamList } from '@navigation/types';
+import { formatDate, isPdf, TYPE_LABELS } from '@utils/care.format';
+import { COLORS } from '@config/colors.config';
+import { FONT_SIZES } from '@config/typography.config';
+import { RADIUS, SPACING } from '@config/spacing.config';
+
+type Props = NativeStackScreenProps<RootStackParamList, 'Record'>;
+
+// F1-4 / F2-4 Saved record: original pages, category, source and note. Nothing re-typed or interpreted.
+// ponytail: pinch-to-zoom is iOS only (ScrollView zoom); Android needs a gesture-based zoom view.
+const RecordScreen = ({ route, navigation }: Props) => {
+  const { recordId, readOnly } = route.params;
+  const { records, session } = useCare();
+  const record = records.find((r) => r.id === recordId);
+  const [page, setPage] = useState(0);
+  const [src, setSrc] = useState<ImageURISource | null>(null);
+  const [opening, setOpening] = useState(false);
+  const file = record?.files[page];
+
+  useEffect(() => {
+    setSrc(null);
+    if (file && !isPdf(file)) careService.fileSource(file.id).then(setSrc);
+  }, [file]);
+
+  if (!record || !file) {
+    return (
+      <Screen onBack={navigation.goBack} title="Record">
+        <Empty text="This record is no longer available." />
+      </Screen>
+    );
+  }
+
+  // PDFs open in the phone's browser through a short-lived share link (the file needs no app login there).
+  // ponytail: each open creates a 1-hour link; add an in-app PDF viewer if that gets noisy.
+  const openPdf = async () => {
+    if (!session) return;
+    setOpening(true);
+    try {
+      const link = await careService.createShare(session.id, 1);
+      await Linking.openURL(`${Config.API_URL}/share/${link.token}/documents/${file.id}/file`);
+    } catch (e) {
+      Toast.show({ type: 'error', text1: getErrorMessage(e, 'Could not open the PDF') });
+    } finally {
+      setOpening(false);
+    }
+  };
+
+  return (
+    <Screen
+      onBack={navigation.goBack}
+      title={`${TYPE_LABELS[record.type]} · ${page + 1} of ${record.files.length}`}
+      footer={
+        !readOnly && (
+          <View style={styles.row}>
+            <AppButton
+              label="Open folder"
+              variant="outline"
+              style={styles.flex}
+              onPress={() => navigation.navigate('Folder', { hospital: record.hospital, doctor: record.doctor ?? undefined })}
+            />
+            <AppButton label="Share" style={styles.flex} onPress={() => navigation.navigate('Main', { screen: 'Family' })} />
+          </View>
+        )
+      }
+    >
+      {isPdf(file) ? (
+        <TouchableOpacity style={[styles.preview, styles.center]} onPress={openPdf} accessibilityRole="button">
+          <FileText size={44} color={COLORS.text.secondary} />
+          <AppText variant="secondary" size={FONT_SIZES.sm}>
+            {file.file.name}
+          </AppText>
+          <AppButton label="Open PDF" size="sm" variant="outline" loading={opening} onPress={openPdf} />
+        </TouchableOpacity>
+      ) : (
+        <ScrollView
+          style={styles.preview}
+          maximumZoomScale={4}
+          minimumZoomScale={1}
+          centerContent
+          showsHorizontalScrollIndicator={false}
+          showsVerticalScrollIndicator={false}
+        >
+          {src && <Image source={src} style={styles.image} resizeMode="contain" accessibilityLabel="Original page" />}
+        </ScrollView>
+      )}
+
+      {record.files.length > 1 && (
+        <View style={styles.thumbs}>
+          {record.files.map((f, i) => (
+            <TouchableOpacity
+              key={f.id}
+              onPress={() => setPage(i)}
+              accessibilityRole="button"
+              accessibilityLabel={`Page ${i + 1}`}
+              accessibilityState={{ selected: i === page }}
+            >
+              <DocThumb doc={f} size={56} height={44} style={i === page && styles.thumbActive} />
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+
+      <View style={styles.chips}>
+        <Chip label={record.category} tone="dark" />
+        <Chip label={TYPE_LABELS[record.type]} tone="outline" />
+      </View>
+      <View>
+        <AppText bold>{[record.hospital, record.doctor].filter(Boolean).join(' › ')}</AppText>
+        <AppText variant="secondary" size={FONT_SIZES.sm}>
+          {formatDate(record.date)}
+          {record.addedBy ? ` · added by ${record.addedBy}` : ''}
+        </AppText>
+      </View>
+      {!!record.note && (
+        <Note>
+          <AppText variant="secondary" size={FONT_SIZES.xs}>
+            Note
+          </AppText>
+          <AppText size={FONT_SIZES.sm}>{record.note}</AppText>
+        </Note>
+      )}
+    </Screen>
+  );
+};
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  row: { flexDirection: 'row', gap: SPACING.sm },
+  center: { alignItems: 'center', justifyContent: 'center', gap: SPACING.sm },
+  preview: { height: 340, borderRadius: RADIUS.lg, backgroundColor: COLORS.background },
+  image: { width: '100%', height: 340 },
+  thumbs: { flexDirection: 'row', gap: SPACING.sm, flexWrap: 'wrap' },
+  thumbActive: { borderColor: COLORS.primary, borderWidth: 2 },
+  chips: { flexDirection: 'row', gap: SPACING.sm },
+});
+
+export default RecordScreen;

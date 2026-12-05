@@ -9,12 +9,13 @@ import RegisterScreen from "@views/screens/RegisterScreen";
 import HomeScreen from "@views/screens/HomeScreen";
 import RecordsScreen from "@views/screens/RecordsScreen";
 import AddRecordScreen from "@views/screens/AddRecordScreen";
-import ShareScreen from "@views/screens/ShareScreen";
+import FamilyScreen from "@views/screens/FamilyScreen";
 import SetupScreen from "@views/screens/SetupScreen";
 import FolderScreen from "@views/screens/FolderScreen";
-import DocumentScreen from "@views/screens/DocumentScreen";
-import SummaryScreen from "@views/screens/SummaryScreen";
+import RecordScreen from "@views/screens/RecordScreen";
+import EmergencyScreen from "@views/screens/EmergencyScreen";
 import DoctorModeScreen from "@views/screens/DoctorModeScreen";
+import VoiceScreen from "@views/screens/VoiceScreen";
 import ProfileScreen from "@views/screens/ProfileScreen";
 import { CareProvider, useCare } from "@hooks/useCare";
 import CustomTabBar from "./CustomTabBar";
@@ -22,7 +23,7 @@ import { BottomTabProvider } from "./BottomBarContext";
 import { useAppDispatch, useAppSelector } from "@redux/hooks";
 import { logout } from "@redux/slices/auth/auth.thunk";
 import { SESSION_EXPIRED_EVENT } from "@api/interceptor";
-import { selectIsLoggedIn, selectAuthInitializing } from "@redux/slices/auth/auth.selector";
+import { selectIsLoggedIn } from "@redux/slices/auth/auth.selector";
 import { View, ActivityIndicator, DeviceEventEmitter } from "react-native";
 import { COLORS } from "@config/colors.config";
 
@@ -38,7 +39,7 @@ const TabNavigator = () => {
       <Tab.Screen name="Home" component={HomeScreen} />
       <Tab.Screen name="Records" component={RecordsScreen} />
       <Tab.Screen name="Add" component={AddRecordScreen} />
-      <Tab.Screen name="Share" component={ShareScreen} />
+      <Tab.Screen name="Family" component={FamilyScreen} />
     </Tab.Navigator>
   );
 };
@@ -64,9 +65,10 @@ const CareStack = () => {
         <>
           <Stack.Screen name="Main" component={TabNavigator} />
           <Stack.Screen name="Folder" component={FolderScreen} />
-          <Stack.Screen name="Document" component={DocumentScreen} />
-          <Stack.Screen name="Summary" component={SummaryScreen} />
+          <Stack.Screen name="Record" component={RecordScreen} />
+          <Stack.Screen name="Emergency" component={EmergencyScreen} />
           <Stack.Screen name="DoctorMode" component={DoctorModeScreen} options={{ gestureEnabled: false }} />
+          <Stack.Screen name="Voice" component={VoiceScreen} options={{ presentation: "modal" }} />
           <Stack.Screen name="Setup" component={SetupScreen} />
           <Stack.Screen name="Profile" component={ProfileScreen} />
         </>
