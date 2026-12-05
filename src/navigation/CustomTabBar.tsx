@@ -45,6 +45,7 @@ const CustomTabBar = ({ state, descriptors, navigation }: Props) => {
   }, [isTabBarVisible, translateY, opacity]);
 
   const icons: any = { Home: House, Records: FolderOpen, Add: Camera, Share: QrCode };
+  const labels: Record<string, string> = { Add: 'Scan' };
 
   return (
     <Animated.View
@@ -94,7 +95,7 @@ const CustomTabBar = ({ state, descriptors, navigation }: Props) => {
                   styles.label,
                   { color: isFocused ? COLORS.primary : "#4F4F4F" }
                 ]}>
-                  {route.name}
+                  {labels[route.name] ?? route.name}
                 </AppText>
               </View>
             </TouchableOpacity>

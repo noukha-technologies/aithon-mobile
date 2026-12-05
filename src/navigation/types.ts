@@ -11,7 +11,8 @@ export type BottomTabParamList = {
 export type RootStackParamList = {
   Login: undefined;
   Register: undefined;
-  Setup: undefined;
+  Onboarding: undefined; // first run only
+  Setup: undefined; // edit profile
   Main: NavigatorScreenParams<BottomTabParamList> | undefined;
   Folder: { providerName: string };
   Document: { documentId: string; readOnly?: boolean };
