@@ -2,8 +2,9 @@ import React, { useMemo } from 'react';
 import { View, StyleSheet, TextInput } from 'react-native';
 import { Dropdown } from 'react-native-element-dropdown';
 import { COLORS } from '@config/colors.config';
-import { FONT_SIZES } from '@config/typography.config';
+import { FONT_SIZES, TYPO } from '@config/typography.config';
 import { SPACING, RADIUS } from '@config/spacing.config';
+import { hs } from '@config/measurements.config';
 import {
   COUNTRY_CODES,
   DEFAULT_COUNTRY_CODE,
@@ -112,16 +113,18 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.md,
   },
   label: {
-    marginBottom: SPACING.xs,
+    ...TYPO.label,
+    marginBottom: SPACING.xs + 2,
   },
+  // Same box as AppInput.
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADIUS.md,
+    borderColor: COLORS.borderStrong,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.surface,
-    minHeight: 48,
+    minHeight: hs(48),
     paddingRight: SPACING.md,
   },
   rowError: {
@@ -145,7 +148,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.md,
   },
   codeText: {
-    fontSize: FONT_SIZES.base,
+    ...TYPO.bodyStrong,
     color: COLORS.text.primary,
   },
   divider: {
@@ -155,8 +158,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.border,
   },
   input: {
+    ...TYPO.body,
     flex: 1,
-    fontSize: FONT_SIZES.md,
+    fontSize: TYPO.cardTitle.fontSize,
     color: COLORS.text.primary,
     paddingVertical: SPACING.sm,
     paddingLeft: SPACING.md,

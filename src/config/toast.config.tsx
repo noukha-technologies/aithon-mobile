@@ -2,6 +2,7 @@ import React from 'react';
 import { View } from 'react-native';
 import { BaseToast } from 'react-native-toast-message';
 import { COLORS } from './colors.config';
+import { FONTS } from './fonts.config';
 import { WhiteTick, WhiteCross } from '@assets/images/svg/svg_index';
 import { ms, ws } from '@config/measurements.config';
 
@@ -28,11 +29,12 @@ export const toastConfig = {
             contentContainerStyle={{ paddingHorizontal: ws(15) }}
             text1Style={{
                 fontSize: ms(15),
-                fontWeight: '700',
+                fontFamily: FONTS.semiBold,
                 color: COLORS.text.primary,
             }}
             text2Style={{
                 fontSize: ms(12),
+                fontFamily: FONTS.regular,
                 color: COLORS.text.primary,
             }}
             renderLeadingIcon={() => (
@@ -40,7 +42,7 @@ export const toastConfig = {
                     width: ms(36),
                     height: ms(36),
                     borderRadius: ms(18),
-                    backgroundColor: '#10B981',
+                    backgroundColor: COLORS.primary,
                     justifyContent: 'center',
                     alignItems: 'center',
                     marginLeft: ws(15),
@@ -73,11 +75,12 @@ export const toastConfig = {
             contentContainerStyle={{ paddingHorizontal: ws(15) }}
             text1Style={{
                 fontSize: ms(15),
-                fontWeight: '700',
+                fontFamily: FONTS.semiBold,
                 color: COLORS.text.primary,
             }}
             text2Style={{
                 fontSize: ms(12),
+                fontFamily: FONTS.regular,
                 color: COLORS.text.secondary,
             }}
             renderLeadingIcon={() => (

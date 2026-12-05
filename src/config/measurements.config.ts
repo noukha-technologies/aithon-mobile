@@ -2,9 +2,9 @@ import { Dimensions, PixelRatio } from "react-native";
 // Screen size
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 const SCREEN_SIZE: number = Math.sqrt(SCREEN_WIDTH * SCREEN_HEIGHT) / 100;
-// Base size
-const BASE_WIDTH: number = 360;
-const BASE_HEIGHT: number = 768;
+// Base size: the 1Setu customer app's 402 x 877 frame, so values match its design system.
+const BASE_WIDTH: number = 402;
+const BASE_HEIGHT: number = 877;
 const BASE_FACTOR: number = 0.5;
 // Scaler based on Base & screen size
 const ws = (size: number) => PixelRatio.roundToNearestPixel(size * (SCREEN_WIDTH / BASE_WIDTH));

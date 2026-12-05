@@ -7,8 +7,9 @@ import {
   StyleProp,
 } from 'react-native';
 import { COLORS } from '@config/colors.config';
-import { FONT_SIZES } from '@config/typography.config';
+import { TYPO } from '@config/typography.config';
 import { SPACING, RADIUS } from '@config/spacing.config';
+import { hs } from '@config/measurements.config';
 import AppText from './AppText';
 
 type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
@@ -27,10 +28,11 @@ interface AppButtonProps {
   style?: StyleProp<ViewStyle>;
 }
 
-const SIZE_STYLES: Record<ButtonSize, { paddingVertical: number; fontSize: number }> = {
-  sm: { paddingVertical: SPACING.sm, fontSize: FONT_SIZES.sm },
-  md: { paddingVertical: SPACING.md, fontSize: FONT_SIZES.base },
-  lg: { paddingVertical: SPACING.lg, fontSize: FONT_SIZES.md },
+// 1Setu button heights; label uses TYPO.button (smaller on sm).
+const SIZE_STYLES: Record<ButtonSize, { minHeight: number; fontSize: number }> = {
+  sm: { minHeight: hs(40), fontSize: TYPO.label.fontSize },
+  md: { minHeight: hs(48), fontSize: TYPO.button.fontSize },
+  lg: { minHeight: hs(52), fontSize: TYPO.button.fontSize },
 };
 
 const AppButton: React.FC<AppButtonProps> = ({
@@ -58,7 +60,7 @@ const AppButton: React.FC<AppButtonProps> = ({
       onPress={onPress}
       style={[
         styles.base,
-        { paddingVertical: sizeStyle.paddingVertical },
+        { minHeight: sizeStyle.minHeight },
         variantStyle.container,
         fullWidth && styles.fullWidth,
         style,
@@ -99,14 +101,15 @@ function getVariantStyle(variant: ButtonVariant, isDisabled: boolean) {
         container: { backgroundColor: COLORS.primary, borderWidth: 0 },
         textColor: COLORS.white,
       };
+    // Tonal: brand tint with dark green label, for a second action next to a primary one.
     case 'secondary':
       return {
-        container: { backgroundColor: COLORS.secondary, borderWidth: 0 },
-        textColor: COLORS.white,
+        container: { backgroundColor: COLORS.primaryLight, borderWidth: 0 },
+        textColor: COLORS.primaryDark,
       };
     case 'outline':
       return {
-        container: { backgroundColor: 'transparent', borderWidth: 1, borderColor: COLORS.primary },
+        container: { backgroundColor: COLORS.surface, borderWidth: 1.5, borderColor: COLORS.primary },
         textColor: COLORS.primary,
       };
     case 'ghost':
@@ -116,7 +119,7 @@ function getVariantStyle(variant: ButtonVariant, isDisabled: boolean) {
       };
     case 'danger':
       return {
-        container: { backgroundColor: COLORS.status.error, borderWidth: 0 },
+        container: { backgroundColor: COLORS.danger.fill, borderWidth: 0 },
         textColor: COLORS.white,
       };
   }
@@ -127,9 +130,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: RADIUS.md,
+    borderRadius: RADIUS.lg,
     paddingHorizontal: SPACING.lg,
-    minHeight: 44,
   },
   fullWidth: {
     alignSelf: 'stretch',

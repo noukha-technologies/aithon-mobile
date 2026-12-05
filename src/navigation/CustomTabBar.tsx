@@ -1,17 +1,13 @@
-import React, { useEffect, useRef } from "react";
-import {
-  View,
-  TouchableOpacity,
-  StyleSheet,
-  Animated,
-} from "react-native";
-import AppText from "@views/components/AppText";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-
-import { Camera, Folder, House, Users } from "lucide-react-native";
-
-import { COLORS } from "@config/colors.config";
-import { useBottomTab } from "./BottomBarContext";
+import React, { useEffect, useRef } from 'react';
+import { Animated, StyleSheet, TouchableOpacity } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CirclePlus, Folder, House, Users } from 'lucide-react-native';
+import AppText from '@views/components/AppText';
+import { COLORS } from '@config/colors.config';
+import { FONTS } from '@config/fonts.config';
+import { TYPO } from '@config/typography.config';
+import { hs, ms } from '@config/measurements.config';
+import { useBottomTab } from './BottomBarContext';
 
 interface Props {
   state: any;
@@ -19,87 +15,43 @@ interface Props {
   navigation: any;
 }
 
+const ICONS: Record<string, typeof House> = { Home: House, Records: Folder, Add: CirclePlus, Family: Users };
+
+// Simple bottom bar: four tabs, icon + label, the active one in brand green.
 const CustomTabBar = ({ state, navigation }: Props) => {
   const insets = useSafeAreaInsets();
   const { isTabBarVisible } = useBottomTab();
-
-  // Animated values for smooth transitions
   const translateY = useRef(new Animated.Value(0)).current;
-  const opacity = useRef(new Animated.Value(1)).current;
 
-  // Animate tab bar slide in/out with fade
+  // Slides out when a screen hides the tab bar.
   useEffect(() => {
-    Animated.parallel([
-      Animated.timing(translateY, {
-        toValue: isTabBarVisible ? 0 : 120,
-        duration: 250,
-        useNativeDriver: true,
-      }),
-      Animated.timing(opacity, {
-        toValue: isTabBarVisible ? 1 : 0,
-        duration: 200,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [isTabBarVisible, translateY, opacity]);
-
-  const icons: any = { Home: House, Records: Folder, Add: Camera, Family: Users };
+    Animated.timing(translateY, { toValue: isTabBarVisible ? 0 : hs(120), duration: 220, useNativeDriver: true }).start();
+  }, [isTabBarVisible, translateY]);
 
   return (
-    <Animated.View
-      style={[
-        styles.container,
-        { paddingBottom: Math.max(insets.bottom, 0) }, // Stick to bottom, handle safe area padding inside wrapper if needed, or outside
-        {
-          transform: [{ translateY }],
-          opacity,
-        },
-      ]}
-    >
-      <View style={styles.tabWrapper}>
-        {state.routes.map((route: any, index: number) => {
-          const isFocused = state.index === index;
-
-          const onPress = () => {
-            const event = navigation.emit({
-              type: 'tabPress',
-              target: route.key,
-              canPreventDefault: true,
-            });
-
-            if (!isFocused && !event.defaultPrevented) {
-              navigation.navigate(route.name);
-            }
-          };
-
-          const IconComponent = icons[route.name];
-
-          return (
-            <TouchableOpacity
-              key={route.key}
-              onPress={onPress}
-              style={styles.tabButton}
-              activeOpacity={0.8}
-            >
-              {/* Active Indicator at Top */}
-              {isFocused && <View style={styles.topActiveIndicator} />}
-
-              <View style={styles.contentContainer}>
-                <View style={styles.iconWrapper}>
-                  {IconComponent && <IconComponent size={24} color={isFocused ? COLORS.primary : COLORS.text.secondary} />}
-                </View>
-
-                <AppText style={[
-                  styles.label,
-                  { color: isFocused ? COLORS.primary : COLORS.text.secondary, fontWeight: isFocused ? "700" : "400" }
-                ]}>
-                  {route.name}
-                </AppText>
-              </View>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+    <Animated.View style={[styles.bar, { paddingBottom: insets.bottom, transform: [{ translateY }] }]}>
+      {state.routes.map((route: any, index: number) => {
+        const focused = state.index === index;
+        const Icon = ICONS[route.name];
+        const onPress = () => {
+          const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+          if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
+        };
+        return (
+          <TouchableOpacity
+            key={route.key}
+            onPress={onPress}
+            style={styles.tab}
+            activeOpacity={0.7}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: focused }}
+            accessibilityLabel={route.name}
+          >
+            {Icon && <Icon size={ms(22)} color={focused ? COLORS.primary : COLORS.tabInactive} strokeWidth={focused ? 2.2 : 1.8} />}
+            <AppText style={[styles.label, focused && styles.labelActive]}>{route.name}</AppText>
+          </TouchableOpacity>
+        );
+      })}
     </Animated.View>
   );
 };
@@ -107,59 +59,19 @@ const CustomTabBar = ({ state, navigation }: Props) => {
 export default CustomTabBar;
 
 const styles = StyleSheet.create({
-  container: {
-    backgroundColor: "#fff",
+  bar: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.surface,
     borderTopWidth: 1,
-    borderTopColor: "#EEEEEE",
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: -2,
-    },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 5,
+    borderTopColor: COLORS.border,
   },
-
-  tabWrapper: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingTop: 0,
-  },
-
-  tabButton: {
+  tab: {
     flex: 1,
-    alignItems: "center",
-    justifyContent: "flex-start", // Top align for the indicator
-    height: 60, // Fixed height for tab bar content
-    position: "relative",
-  },
-
-  contentContainer: {
-    justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 8, // Push content down slightly from top edge/indicator
-  },
-
-  topActiveIndicator: {
-    position: 'absolute',
-    top: 0,
-    width: 40,
-    height: 3,
-    backgroundColor: COLORS.primary,
-    borderBottomLeftRadius: 3,
-    borderBottomRightRadius: 3,
-  },
-
-  iconWrapper: {
-    marginBottom: 4,
     justifyContent: 'center',
-    alignItems: 'center',
+    gap: hs(4),
+    height: hs(60),
   },
-
-  label: {
-    fontSize: 10,
-    fontWeight: "500",
-    textAlign: "center",
-  },
+  label: { ...TYPO.tab, color: COLORS.tabInactive },
+  labelActive: { fontFamily: FONTS.semiBold, color: COLORS.primary },
 });

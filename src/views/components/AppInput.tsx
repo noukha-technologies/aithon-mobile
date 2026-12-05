@@ -8,8 +8,9 @@ import {
   StyleProp,
 } from 'react-native';
 import { COLORS } from '@config/colors.config';
-import { FONT_SIZES } from '@config/typography.config';
+import { TYPO } from '@config/typography.config';
 import { SPACING, RADIUS } from '@config/spacing.config';
+import { hs } from '@config/measurements.config';
 import AppText from './AppText';
 
 interface AppInputProps extends Omit<TextInputProps, 'style'> {
@@ -44,9 +45,7 @@ const AppInput = forwardRef<React.ElementRef<typeof TextInput>, AppInputProps>(
     return (
       <View style={[styles.wrapper, containerStyle]}>
         {label ? (
-          <AppText variant="secondary" size={FONT_SIZES.sm} style={styles.label}>
-            {label}
-          </AppText>
+          <AppText style={styles.label}>{label}</AppText>
         ) : null}
 
         <View
@@ -77,11 +76,11 @@ const AppInput = forwardRef<React.ElementRef<typeof TextInput>, AppInputProps>(
         </View>
 
         {error ? (
-          <AppText variant="error" size={FONT_SIZES.xs} style={styles.helper}>
+          <AppText variant="error" style={styles.helper}>
             {error}
           </AppText>
         ) : helperText ? (
-          <AppText variant="secondary" size={FONT_SIZES.xs} style={styles.helper}>
+          <AppText variant="secondary" style={styles.helper}>
             {helperText}
           </AppText>
         ) : null}
@@ -97,20 +96,22 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.md,
   },
   label: {
-    marginBottom: SPACING.xs,
+    ...TYPO.label,
+    marginBottom: SPACING.xs + 2,
   },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADIUS.md,
+    borderColor: COLORS.borderStrong,
+    borderRadius: RADIUS.lg,
     backgroundColor: COLORS.surface,
     paddingHorizontal: SPACING.md,
-    minHeight: 48,
+    minHeight: hs(48),
   },
   inputRowFocused: {
     borderColor: COLORS.borderFocused,
+    borderWidth: 1.5,
   },
   inputRowError: {
     borderColor: COLORS.status.error,
@@ -119,12 +120,14 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.disabled,
   },
   input: {
+    ...TYPO.body,
     flex: 1,
-    fontSize: FONT_SIZES.md,
+    fontSize: TYPO.cardTitle.fontSize,
     color: COLORS.text.primary,
     paddingVertical: SPACING.sm,
   },
   helper: {
+    ...TYPO.caption,
     marginTop: SPACING.xs,
   },
 });
