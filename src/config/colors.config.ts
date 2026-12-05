@@ -1,20 +1,20 @@
 /**
- * CareAI palette, in the 1Setu customer app's system and its blue (surface + text pairs, one brand colour).
- * Blue is the brand: CTAs, selected states, brand tints. Red is only for allergy and emergency,
+ * CareAI palette, in the 1Setu customer app's system in CareAI green (surface + text pairs, one brand colour).
+ * Green is the brand: CTAs, selected states, brand tints. Red is only for allergy and emergency,
  * amber only for "check with family", so each colour always means the same thing.
  * Never hardcode a colour in a screen: add it here with a note on where it is used.
  */
 export const COLORS = {
-  /** 1Setu customer blue. */
-  primary: '#2D8DF6',
+  /** CareAI green, sampled from the app icon. */
+  primary: '#007939',
   /** Pressed state and text on the brand tint. */
-  primaryDark: '#1B6FC4',
+  primaryDark: '#005C2B',
   /** Brand tint: patient card header, folder icon tiles, selected chips. */
-  primaryLight: '#EAF4FE',
+  primaryLight: '#E6F2EC',
   /** Hairline on brand-tinted surfaces (bills folder, selected option). */
-  primaryBorder: '#BFDDFB',
+  primaryBorder: '#BFDCCB',
   /** Faint brand wash behind a selected option card or the dashed bills folder. */
-  primarySubtle: '#F5FAFF',
+  primarySubtle: '#F7FBF9',
 
   secondary: '#111111',
   white: '#FFFFFF',
@@ -33,7 +33,7 @@ export const COLORS = {
     disabled: '#A5A5A5',
     white: '#FFFFFF',
     /** Brand text (key kept as `green` so AppText variant="green" still works). */
-    green: '#2D8DF6',
+    green: '#007939',
     error: '#D92D20',
   },
 
@@ -64,7 +64,7 @@ export const COLORS = {
   border: '#E6E6E6',
   /** Dashed or emphasised outlines (simulated options, unselected radios). */
   borderStrong: '#D0D0D0',
-  borderFocused: '#2D8DF6',
+  borderFocused: '#007939',
   /** Divider between rows inside one card. */
   divider: '#EEEEEE',
   disabled: '#EDEDED',

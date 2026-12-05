@@ -462,7 +462,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // Red is reserved for allergy / emergency, so recording uses the darker brand blue.
+  // Red is reserved for allergy / emergency, so recording uses the darker brand green.
   micOn: { transform: [{ scale: 1.1 }], backgroundColor: COLORS.primaryDark },
   micOff: { backgroundColor: COLORS.text.disabled },
   micLabel: { ...TYPO.label, color: COLORS.text.secondary, textAlign: 'center' },
