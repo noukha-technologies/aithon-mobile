@@ -9,7 +9,7 @@ export const navigationRef = createNavigationContainerRef<RootStackParamList>();
  */
 export function navigate(name: keyof RootStackParamList | string, params?: any) {
   if (navigationRef.isReady()) {
-    navigationRef.navigate(name as never, params as never);
+    (navigationRef.navigate as any)(name, params);
   } else {
     console.warn(`[RootNavigation] Ref not ready, queuing navigation to: ${name}`);
     
@@ -18,7 +18,7 @@ export function navigate(name: keyof RootStackParamList | string, params?: any) 
     const interval = setInterval(() => {
       retryCount++;
       if (navigationRef.isReady()) {
-        navigationRef.navigate(name as never, params as never);
+        (navigationRef.navigate as any)(name, params);
         clearInterval(interval);
       } else if (retryCount > 10) { // Stop after 5 seconds
         console.error(`[RootNavigation] Failed to navigate to ${name} after multiple retries.`);

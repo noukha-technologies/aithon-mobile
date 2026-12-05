@@ -35,37 +35,43 @@ Read this first. Every feature decision gets checked against it.
 - **No diagnosis or treatment advice.** The scope is finding and communicating history only.
 - Prove the task gets done with less time, effort or uncertainty. Possible metrics: task completion, time to find key records, missing info flagged, caregiver effort.
 
-## Our idea (DRAFT — team to confirm/edit)
+## Our idea: CareBridge
 
-> Placeholder until the team writes down its actual idea. Replace this section.
-
-- **Persona:** Priya, 34, caring for her father (68, stroke survivor, also has hypertension and diabetes). He has seen 3 providers: a government hospital (stroke admission), a private neurologist, and a local GP and lab.
-- **Care moment:** Emergency hospital visit. This is the highest stakes, there's the least time, and the ER doctor has never met the patient.
-- **Flow:**
-  1. **Capture:** Priya photographs paper records (discharge summary, prescriptions, lab reports) or uploads PDFs.
-  2. **Extract:** AI pulls out structured facts (diagnoses, current meds and doses, allergies, key labs, procedures, provider and date). Each fact links back to its source page. Low-confidence fields are flagged for Priya to confirm.
-  3. **Timeline:** One merged, deduplicated history across providers. Gaps are surfaced, e.g. "no lipid panel since Mar".
-  4. **Emergency summary:** A one-screen handover card with meds, allergies, conditions, last vitals/labs, treating doctors and contacts. It works offline.
-  5. **Share with consent:** A time-limited QR code or link. The clinician opens a read-only view (no app install) and can tap any fact to see the original document. Access is logged and revocable.
-- **Clinician side:** A web view of the summary with source links. That's the "clinician interacts" proof.
-- **Metric to demo:** Time to answer "what meds is he on and since when?" with a paper folder vs. the app.
+- **Care moment:** A **new specialist visit**, starting with **cardiology**. The caregiver prepares the patient's cross-provider history before the appointment.
+- **Caregiver (mobile app):** login → add patient → create care session (specialty, doctor, appointment) → scan paper records / upload PDFs → AI extracts facts with source snippets → caregiver **verifies** facts (confirm / edit / reject) → checklist + **gaps** ("no ECG found") → medication **conflicts** across hospitals flagged → timeline / history → summary → **share QR**.
+- **Voice agent:** The AI service runs a voice assistant that the mobile app talks to directly. It calls backend "agent tools" using the caregiver's token, so it can read gaps, verify facts and add facts the caregiver says aloud.
+- **Clinician:** Opens the public page `/s/:token` in a browser. No login, read-only. Sees verified facts only, can open the original documents, and gets a disclaimer. Links are time-limited (48h by default, 168h max), revocable and count views.
+- **Paper → digital:** camera scan → OCR + parsing to JSON (Gemini) → facts linked to their source → caregiver verifies.
+- **Privacy, consent and trust:** Only verified facts are shared, every fact shows its source, share links expire and can be revoked, and the AI service holds no medical data.
 
 ### Functional vs simulated (fill as we build)
 
 | Piece | Status |
 |---|---|
-| Record capture (camera/upload) | functional |
-| AI extraction from synthetic docs | functional |
-| Timeline + summary | functional |
-| QR/link share + clinician view | functional |
+| Photo scan upload, extraction | functional (backend returns mock extraction while `AI_SERVICE_URL` is empty) |
+| PDF upload from phone | not built (needs a document picker + native rebuild) |
+| Verify, checklist, gaps, conflicts | functional |
+| History, summary, share QR, clinician page | functional |
+| Voice agent | not built in mobile yet (wireframe screen exists) |
+| Family / helpers | not built (no API) |
 | ABHA / ABDM record pull | simulated |
 | Hospital system integration | out of scope (not assumed) |
 
-## Tech context
+## Repos & API
 
-- This repo: React Native 0.88 mobile app (TypeScript, Redux Toolkit + redux-persist, MMKV, React Navigation, axios, i18next). Login and sign-up are already wired to the backend.
-- Design system: `docs/design/DESIGN_SYSTEM.md`, components: `docs/design/COMPONENTS.md`. Reuse these and don't invent new primitives.
-- Source layout: `src/{api,views,navigation,redux,config,services,...}`.
+- **Mobile (this repo):** React Native 0.88 + TypeScript, Redux Toolkit + redux-persist, MMKV, React Navigation, axios, i18next. Login and sign-up are already wired to the backend.
+  - API layer: `src/api/<feature>/<feature>.service.ts` + `.types.ts`. `src/api/interceptor.ts` adds the Bearer token and auto-refreshes on 401. Endpoint paths live in `src/enums/api.enums.ts`. Follow this pattern.
+  - Design system: `docs/design/DESIGN_SYSTEM.md`, components: `docs/design/COMPONENTS.md`. Reuse these and don't invent new primitives.
+- **Backend:** `C:/Noukha/aithon-backend` (Express 5 + MongoDB, files stored in GridFS). The source of truth for the API is `docs/CAREBRIDGE_API.md` on branch `feature/carebridge-api`, which is not pushed to origin yet.
+- **API contract (readable copy):** `docs/design/carebridge-api.html`.
+  - Base URLs: local `http://localhost:5000`, shared `https://hackathon-api.noukha.in`. Demo login: `demo@carebridge.app` / `carebridge-demo` (after the backend runs `npm run seed:demo`).
+  - Response envelope: `{status:"ok", data}`; errors are `{status:"error", message}`. Status codes: 202 processing, 409 nothing verified yet, 410 link expired, 413 file too large, 415 wrong file type.
+  - Resources the mobile app uses: `/patients`, `/sessions` (+ `/checklist`, `/gaps`, `/history`, `/summary`, `/share`), `/sessions/:id/documents` (multipart upload, then **poll the list every 2–3 s** until nothing is `processing`), `/documents/:id`, `/facts/:id`, `/sessions/:id/facts/bulk-verify`.
+  - Statuses to design for: document `processing / extracted / failed`; fact `pending / confirmed / edited / rejected`; session `collecting / ready / shared`.
+
+### Mobile screens (`src/views/screens`, wireframe: `docs/design/Caregiver App Flow Wireframe.html`)
+
+Setup (first run: patient + cardiology session) → tabs **Home / Records / Add / Share** → stack **Folder, Document (verify facts), Summary, DoctorMode (read-only, hold to exit), Profile**. All data comes from `useCare()` (`src/hooks/useCare.tsx`: first patient, latest session, history, and polling while documents are processing). API calls go through `src/api/care/care.service.ts`.
 
 ## Agent guardrails
 

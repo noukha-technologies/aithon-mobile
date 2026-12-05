@@ -1,221 +1,173 @@
-import React, { useState } from 'react';
-import {
-  StatusBar,
-  StyleSheet,
-  Text,
-  View,
-  TouchableOpacity,
-  Image,
-  Alert,
-  ScrollView,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { launchImageLibrary } from 'react-native-image-picker';
-import Config from 'react-native-config';
+import React from 'react';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ClipboardList, Loader, UserRound } from 'lucide-react-native';
+import AppText from '@components/AppText';
+import AppButton from '@components/AppButton';
+import { Card, Chip, Chips, Empty, ListRow, Note, Screen, SectionTitle } from '@components/CareUI';
+import { useCare } from '@hooks/useCare';
+import { useAppSelector } from '@redux/hooks';
+import { selectUser } from '@redux/slices/auth/auth.selector';
+import { useAppNavigation } from '@navigation/types';
+import { formatDate, KIND_LABELS, patientLine } from '@utils/care.format';
 import { COLORS } from '@config/colors.config';
-import Toast from 'react-native-toast-message';
-import { useTranslation } from 'react-i18next';
-import { hs, ms, ws } from '@config/measurements.config';
+import { FONT_SIZES } from '@config/typography.config';
+import { RADIUS, SPACING } from '@config/spacing.config';
 
 const HomeScreen = () => {
-  const insets = useSafeAreaInsets();
-  const { t } = useTranslation();
-  const [imageUri, setImageUri] = useState<string | null>(null);
+  const nav = useAppNavigation();
+  const user = useAppSelector(selectUser);
+  const { patient, session, history, loading, error, refresh } = useCare();
 
-  const handleSelectImage = async () => {
-    const result = await launchImageLibrary({
-      mediaType: 'photo',
-      quality: 1,
-    });
+  if (!patient || !history) {
+    return (
+      <Screen title="CareBridge" refreshing={loading} onRefresh={refresh}>
+        {error ? <Note>{<AppText>{error}</AppText>}</Note> : <Empty text="Loading…" />}
+      </Screen>
+    );
+  }
 
-    if (result.didCancel) {
-      console.log('User cancelled image picker');
-    } else if (result.errorCode) {
-      Alert.alert('Error', result.errorMessage || 'Something went wrong');
-    } else if (result.assets && result.assets.length > 0) {
-      setImageUri(result.assets[0].uri || null);
-    }
-  };
+  const { counts, documents, gaps } = history;
+  const processing = documents.filter((d) => d.status === 'processing' || d.status === 'uploaded').length;
+  const recent = [...documents].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3);
+  const stats = [
+    { n: history.providers.length, label: 'Providers' },
+    { n: counts.documents, label: 'Records' },
+    { n: counts.facts, label: 'Details' },
+    { n: counts.pendingVerification, label: 'To check' },
+  ];
 
   return (
-    <View style={[styles.mainContainer, { 
-      paddingTop: insets.top, 
-      paddingLeft: insets.left,
-      paddingRight: insets.right 
-    }]}>
-      <StatusBar
-        barStyle="dark-content"
+    <Screen refreshing={loading} onRefresh={refresh}>
+      <View style={styles.top}>
+        <View style={styles.flex}>
+          <AppText variant="secondary" size={FONT_SIZES.sm}>
+            Hi {user?.name?.split(' ')[0] ?? 'there'} · caring for
+          </AppText>
+          <AppText bold size={FONT_SIZES.xxl}>
+            {patient.name}
+          </AppText>
+        </View>
+        <TouchableOpacity
+          style={styles.avatar}
+          onPress={() => nav.navigate('Profile')}
+          accessibilityRole="button"
+          accessibilityLabel="Profile"
+        >
+          <UserRound size={22} color={COLORS.text.secondary} />
+        </TouchableOpacity>
+      </View>
+
+      <Card>
+        <AppText bold size={FONT_SIZES.md}>
+          {patientLine(patient) || 'Patient'}
+          {patient.relation ? ` · your ${patient.relation}` : ''}
+        </AppText>
+        <AppText variant="secondary" size={FONT_SIZES.sm}>
+          ABHA: not linked (simulated)
+        </AppText>
+        <Chips>
+          {patient.knownConditions.map((c) => (
+            <Chip key={c} label={c} />
+          ))}
+          {patient.allergies.map((a) => (
+            <Chip key={a} label={`Allergy: ${a}`} tone="dark" />
+          ))}
+          {patient.noKnownAllergies && <Chip label="No known allergies" />}
+        </Chips>
+        <TouchableOpacity onPress={() => nav.navigate('Setup')} accessibilityRole="button">
+          <AppText variant="green" size={FONT_SIZES.sm}>
+            Edit profile
+          </AppText>
+        </TouchableOpacity>
+      </Card>
+
+      <AppButton
+        label="Summary for the doctor"
+        variant="secondary"
+        size="lg"
+        fullWidth
+        leftIcon={<ClipboardList size={22} color={COLORS.white} />}
+        onPress={() => nav.navigate('Summary')}
       />
-      <ScrollView 
-        style={styles.scrollView} 
-        contentContainerStyle={[
-          styles.scrollContent, 
-          { paddingBottom: hs(40) }
-        ]} 
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Header/Env Area */}
-        <View style={styles.header}>
-          <Text style={styles.envLabel}>Environment</Text>
-          <Text style={styles.envValue}>{Config.ENVIRONMENT_NAME}</Text>
-        </View>
+      {session && (
+        <AppText variant="secondary" size={FONT_SIZES.sm}>
+          Preparing for {session.specialty}
+          {session.doctorName ? ` with ${session.doctorName}` : ''}
+          {session.appointmentAt ? ` · ${formatDate(session.appointmentAt)}` : ''}
+        </AppText>
+      )}
 
-        {/* Content */}
-        <View style={styles.content}>
-          <Text style={styles.title}>
-            {t('welcome')}
-          </Text>
-          <Text style={styles.subtitle}>
-            {t('subtitle')}
-          </Text>
-
-          {/* Preview Area */}
-          <View style={styles.previewContainer}>
-            {imageUri ? (
-              <Image source={{ uri: imageUri }} style={styles.previewImage} />
-            ) : (
-              <View style={styles.placeholder}>
-                <Text style={styles.placeholderText}>{t('no_image_selected')}</Text>
-              </View>
-            )}
+      <View style={styles.stats}>
+        {stats.map((s) => (
+          <View key={s.label} style={styles.stat}>
+            <AppText bold size={FONT_SIZES.lg}>
+              {s.n}
+            </AppText>
+            <AppText variant="secondary" size={FONT_SIZES.xs}>
+              {s.label}
+            </AppText>
           </View>
+        ))}
+      </View>
 
-          {/* Buttons */}
-          <View style={styles.buttonContainer}>
-            <TouchableOpacity 
-              style={[styles.button, styles.secondaryButton]} 
-              onPress={() => {
-                setImageUri(null)
-                Toast.show({
-                  type: 'success',
-                  text1: 'Image cleared',
-                  text2: 'Image cleared successfully',
-                })
-              }}
-            >
-              <Text style={styles.buttonText}>{t('clear')}</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity 
-              style={[styles.button, styles.primaryButton]} 
-              onPress={handleSelectImage}
-            >
-              <Text style={styles.buttonText}>{t('select_image')}</Text>
-            </TouchableOpacity>
+      {processing > 0 && (
+        <Note tone="info">
+          <View style={styles.inline}>
+            <Loader size={16} color={COLORS.status.info} />
+            <AppText size={FONT_SIZES.sm}>Reading {processing} record(s)… details appear in a moment.</AppText>
           </View>
-        </View>
-      </ScrollView>
-    </View>
+        </Note>
+      )}
+      {counts.pendingVerification > 0 && (
+        <Note>
+          <AppText size={FONT_SIZES.sm}>
+            {counts.pendingVerification} details need your check before the doctor can see them.
+          </AppText>
+          <AppButton label="Check details" variant="outline" size="sm" onPress={() => nav.navigate('Summary')} />
+        </Note>
+      )}
+      {gaps.length > 0 && (
+        <Note>
+          <AppText size={FONT_SIZES.sm}>Missing for this visit: {gaps.map((g) => g.label).join(', ')}</AppText>
+        </Note>
+      )}
+
+      <SectionTitle>Recently added</SectionTitle>
+      {recent.length === 0 && <Empty text="No records yet. Tap Add to scan a prescription or report." />}
+      {recent.map((d) => (
+        <ListRow
+          key={d.id}
+          title={`${KIND_LABELS[d.kind]} · ${d.provider.name ?? 'Unknown provider'}`}
+          subtitle={d.status === 'extracted' ? `${d.factCount} details` : d.status}
+          right={formatDate(d.docDate)}
+          onPress={() => nav.navigate('Document', { documentId: d.id })}
+        />
+      ))}
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  mainContainer: {
+  flex: { flex: 1 },
+  top: { flexDirection: 'row', alignItems: 'center', paddingTop: SPACING.lg },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stats: { flexDirection: 'row', gap: SPACING.sm },
+  stat: {
     flex: 1,
-    backgroundColor: COLORS.white,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: ws(16),
-    gap: ms(20),
-    paddingTop: hs(20),
-  },
-  header: {
-    marginBottom: 30,
-    padding: 15,
-    borderRadius: 12,
-    backgroundColor: '#F8F9FA',
+    alignItems: 'center',
     borderWidth: 1,
     borderColor: COLORS.border,
-    alignItems: 'center',
+    borderRadius: RADIUS.md,
+    paddingVertical: SPACING.sm,
   },
-  envLabel: {
-    fontSize: 12,
-    color: COLORS.text.secondary,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginBottom: 4,
-  },
-  envValue: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: COLORS.primary,
-  },
-  content: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: COLORS.secondary,
-    textAlign: 'center',
-    marginBottom: 10,
-  },
-  highlight: {
-    color: COLORS.primary,
-  },
-  subtitle: {
-    fontSize: 14,
-    color: COLORS.text.secondary,
-    textAlign: 'center',
-    marginBottom: 30,
-    lineHeight: 20,
-  },
-  previewContainer: {
-    width: '100%',
-    aspectRatio: 1,
-    borderRadius: 20,
-    backgroundColor: '#F0F0F0',
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: COLORS.border,
-    borderStyle: 'dashed',
-    marginBottom: 30,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  previewImage: {
-    width: '100%',
-    height: '100%',
-    resizeMode: 'cover',
-  },
-  placeholder: {
-    alignItems: 'center',
-  },
-  placeholderText: {
-    color: '#999',
-    fontSize: 16,
-  },
-  buttonContainer: {
-    flexDirection: 'row',
-    gap: 15,
-  },
-  button: {
-    flex: 1,
-    height: 56,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-  },
-  primaryButton: {
-    backgroundColor: COLORS.primary,
-  },
-  secondaryButton: {
-    backgroundColor: COLORS.secondary,
-  },
-  buttonText: {
-    color: COLORS.white,
-    fontSize: 14,
-    fontWeight: '600',
-  },
+  inline: { flexDirection: 'row', gap: SPACING.sm, alignItems: 'center' },
 });
 
 export default HomeScreen;
