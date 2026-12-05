@@ -101,15 +101,15 @@ android {
     productFlavors {
         development {
             dimension "default"
-            resValue "string", "app_name", "MobileAppBase Dev"
+            resValue "string", "app_name", "CareAI Dev"
         }
         staging {
             dimension "default"
-            resValue "string", "app_name", "MobileAppBase Stg"
+            resValue "string", "app_name", "CareAI Stg"
         }
         production {
             dimension "default"
-            resValue "string", "app_name", "MobileAppBase"
+            resValue "string", "app_name", "CareAI"
         }
     }
 

@@ -8,11 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		0C80B921A6F3F58F76C31292 /* libPods-MobileAppBase.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5DCACB8F33CDC322A6C60F78 /* libPods-MobileAppBase.a */; };
-		0EFFC8F2F6534223BD5C1D77 /* Colors.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 74B98BF4E48641B4B2D6F3C4 /* Colors.xcassets */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EE2CA45674006654EF /* SceneDelegate.swift */; };
-		80ABD9936EDC42379DE61AA5 /* BootSplash.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = B6B22D8C795C42929400F2DF /* BootSplash.storyboard */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 		EA842288D583D6122445603E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
 		EF256C6F2FB37C470001B286 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = EF256C6E2FB37C470001B286 /* GoogleService-Info.plist */; };
@@ -26,11 +24,9 @@
 		3B4392A12AC88292D35C810B /* Pods-MobileAppBase.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-MobileAppBase.debug.xcconfig"; path = "Target Support Files/Pods-MobileAppBase/Pods-MobileAppBase.debug.xcconfig"; sourceTree = "<group>"; };
 		5709B34CF0A7D63546082F79 /* Pods-MobileAppBase.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-MobileAppBase.release.xcconfig"; path = "Target Support Files/Pods-MobileAppBase/Pods-MobileAppBase.release.xcconfig"; sourceTree = "<group>"; };
 		5DCACB8F33CDC322A6C60F78 /* libPods-MobileAppBase.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-MobileAppBase.a"; sourceTree = BUILT_PRODUCTS_DIR; };
-		74B98BF4E48641B4B2D6F3C4 /* Colors.xcassets */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = folder.assetcatalog; name = Colors.xcassets; path = MobileAppBase/Colors.xcassets; sourceTree = "<group>"; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = MobileAppBase/AppDelegate.swift; sourceTree = "<group>"; };
 		761780EE2CA45674006654EF /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = MobileAppBase/SceneDelegate.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = MobileAppBase/LaunchScreen.storyboard; sourceTree = "<group>"; };
-		B6B22D8C795C42929400F2DF /* BootSplash.storyboard */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = BootSplash.storyboard; path = MobileAppBase/BootSplash.storyboard; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		EF256C6E2FB37C470001B286 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -57,8 +53,6 @@
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
-				B6B22D8C795C42929400F2DF /* BootSplash.storyboard */,
-				74B98BF4E48641B4B2D6F3C4 /* Colors.xcassets */,
 			);
 			name = MobileAppBase;
 			sourceTree = "<group>";
@@ -177,8 +171,6 @@
 			files = (
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
-				80ABD9936EDC42379DE61AA5 /* BootSplash.storyboard in Resources */,
-				0EFFC8F2F6534223BD5C1D77 /* Colors.xcassets in Resources */,
 				EA842288D583D6122445603E /* PrivacyInfo.xcprivacy in Resources */,
 				EF256C6F2FB37C470001B286 /* GoogleService-Info.plist in Resources */,
 			);

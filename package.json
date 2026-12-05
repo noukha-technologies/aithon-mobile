@@ -43,7 +43,6 @@
     "react-i18next": "^17.0.7",
     "react-native": "0.88.1",
     "react-native-audio-api": "^1.0.2",
-    "react-native-bootsplash": "^7.3.1",
     "react-native-config": "^1.7.2",
     "react-native-date-picker": "^5.0.13",
     "react-native-element-dropdown": "^2.12.4",

@@ -12,14 +12,13 @@ import { initializeAuth } from './redux/slices/auth/auth.thunk';
 import { ActivityIndicator, Animated, StyleSheet, View } from 'react-native';
 import LottieView from 'lottie-react-native';
 import { COLORS } from '@config/colors.config';
-import BootSplash from 'react-native-bootsplash';
 import { NetworkBanner } from './views/components/NetworkBanner';
 
 // The logo animation is 4 s; never keep the splash longer than this, even if Lottie never reports "finished"
 // (onAnimationFinish is unreliable on Android) or fails to load.
 const SPLASH_MAX_MS = 4500;
 
-// After the native splash, play the CareAI logo once over the app (which loads underneath), then fade out.
+// On launch, play the CareAI logo once over the app (which loads underneath), then fade out.
 const AnimatedSplash = ({ onDone }: { onDone: () => void }) => {
   const opacity = useRef(new Animated.Value(1)).current;
   const closing = useRef(false);
@@ -52,9 +51,6 @@ const AnimatedSplash = ({ onDone }: { onDone: () => void }) => {
 const AppContent = ({ children }: { children: React.ReactNode }) => {
   const [splash, setSplash] = useState(true);
   const hideSplash = useCallback(() => setSplash(false), []);
-  useEffect(() => {
-    BootSplash.hide({ fade: true });
-  }, []);
 
   return (
     <>
