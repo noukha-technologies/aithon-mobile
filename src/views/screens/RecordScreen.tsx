@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Image, ImageURISource, Linking, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, ImageURISource, Linking, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import Config from 'react-native-config';
 import Toast from 'react-native-toast-message';
-import { FileText } from 'lucide-react-native';
+import { FileText, Sparkles } from 'lucide-react-native';
 import AppButton from '@components/AppButton';
 import AppText from '@components/AppText';
 import { Card, Chip, DocThumb, Empty, Note, Screen } from '@components/CareUI';
@@ -29,6 +29,8 @@ const RecordScreen = ({ route, navigation }: Props) => {
   const [src, setSrc] = useState<ImageURISource | null>(null);
   const [opening, setOpening] = useState(false);
   const file = record?.files[page];
+  // Auto category: the AI is still reading the files and will fill the category (and doctor, if empty).
+  const detecting = !!record?.files.some((f) => f.status === 'processing') && (record.category === 'Detecting…' || !record.doctor);
 
   useEffect(() => {
     setSrc(null);
@@ -113,6 +115,23 @@ const RecordScreen = ({ route, navigation }: Props) => {
         </View>
       )}
 
+      {detecting && (
+        <Note>
+          <View style={styles.aiRow}>
+            <Sparkles size={18} color={COLORS.text.primary} />
+            <AppText style={[styles.source, styles.flex]}>
+              AI is reading this record
+            </AppText>
+            <ActivityIndicator size="small" color={COLORS.text.primary} />
+          </View>
+          <AppText style={styles.meta}>
+            {record.category === 'Detecting…'
+              ? `It will file it under the right body area${record.doctor ? '' : ' and add the doctor'}.`
+              : 'It will add the doctor from the document.'}{' '}
+            Usually under a minute. You can leave this screen.
+          </AppText>
+        </Note>
+      )}
       <Card style={styles.details}>
         <View style={styles.chips}>
           <Chip label={record.category} tone="dark" />
@@ -157,6 +176,7 @@ const styles = StyleSheet.create({
   meta: { ...TYPO.caption, color: COLORS.text.secondary, marginTop: hs(2) },
   noteLabel: { ...TYPO.chip, color: COLORS.text.secondary },
   noteText: { ...TYPO.body, color: COLORS.text.primary },
+  aiRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
 });
 
 export default RecordScreen;

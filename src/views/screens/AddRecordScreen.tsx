@@ -52,6 +52,7 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
   const [date, setDate] = useState<Date | null>(new Date());
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const [uploaded, setUploaded] = useState(0); // files sent so far, for "Uploading 2 of 3…"
 
   const hospitals = [...new Set(records.map((r) => r.hospital).filter((h) => h !== UNKNOWN_HOSPITAL))];
   const doctors = [...new Set(records.filter((r) => r.hospital === hospital && r.doctor).map((r) => r.doctor!))];
@@ -142,6 +143,7 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
     if (!session || !files.length) return;
     if (!hospitalName) return Toast.show({ type: 'error', text1: 'Choose the hospital' });
     setSaving(true);
+    setUploaded(0);
     const recordId = `rec-${Date.now()}`;
     let done = 0;
     try {
@@ -160,6 +162,7 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
           note: note.trim() || undefined,
         });
         done++;
+        setUploaded(done);
       }
       setFiles([]);
       setNote('');
@@ -188,11 +191,14 @@ const AddRecordScreen = ({ route, navigation }: Props) => {
       footer={
         <AppButton
           label={
-            files.length ? `Save ${files.length} file${files.length > 1 ? 's' : ''}${target ? ` to ${target}` : ''}` : 'Add a photo or PDF first'
+            saving
+              ? `Uploading ${Math.min(uploaded + 1, files.length)} of ${files.length}…`
+              : files.length
+              ? `Save ${files.length} file${files.length > 1 ? 's' : ''}${target ? ` to ${target}` : ''}`
+              : 'Add a photo or PDF first'
           }
           onPress={save}
-          loading={saving}
-          disabled={!files.length || !session}
+          disabled={saving || !files.length || !session}
           fullWidth
         />
       }
