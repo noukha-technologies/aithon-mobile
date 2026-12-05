@@ -15,7 +15,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Mic, Volume2, X } from 'lucide-react-native';
 import AppButton from '@components/AppButton';
 import AppText from '@components/AppText';
-import { DocThumb, Segmented } from '@components/CareUI';
+import { DocThumb } from '@components/CareUI';
+import { useTranslation } from 'react-i18next';
 import { useCare } from '@hooks/useCare';
 import { isVoiceServiceReady, LiveVoice, PendingAction, VoiceEvent } from '@api/voice/liveVoice';
 import { RootStackParamList } from '@navigation/types';
@@ -86,7 +87,9 @@ const PulseRings = ({ active }: { active: boolean }) => {
 const VoiceScreen = ({ navigation }: Props) => {
   const insets = useSafeAreaInsets();
   const { records, session } = useCare();
-  const [lang, setLang] = useState<Lang>('en');
+  // Voice language follows the app language (Profile → Language): 'tn' is Tamil.
+  const { i18n } = useTranslation();
+  const lang: Lang = i18n.language === 'tn' ? 'ta' : 'en';
   const [status, setStatus] = useState<'offline' | 'connecting' | 'live'>(isVoiceServiceReady ? 'connecting' : 'offline');
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [found, setFound] = useState<CareRecord[] | null>(null);
@@ -233,16 +236,6 @@ const VoiceScreen = ({ navigation }: Props) => {
         <TouchableOpacity onPress={navigation.goBack} style={styles.close} accessibilityRole="button" accessibilityLabel="Close">
           <X size={ms(18)} color={COLORS.text.primary} />
         </TouchableOpacity>
-        <View style={styles.lang}>
-          <Segmented
-            options={[
-              { value: 'ta', label: 'தமிழ்' },
-              { value: 'en', label: 'English' },
-            ]}
-            value={lang}
-            onChange={setLang}
-          />
-        </View>
       </View>
 
       <View style={styles.heading}>
@@ -261,6 +254,7 @@ const VoiceScreen = ({ navigation }: Props) => {
         ref={chat}
         style={styles.flex}
         contentContainerStyle={styles.chat}
+        showsVerticalScrollIndicator={false}
         onContentSizeChange={() => chat.current?.scrollToEnd({ animated: true })}
       >
         {msgs.map((m, i) => (
@@ -378,7 +372,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  lang: { width: ws(190) },
   heading: { gap: SPACING.xs },
   title: { ...TYPO.screenTitle, color: COLORS.text.primary },
   hint: { ...TYPO.caption, color: COLORS.text.secondary },
