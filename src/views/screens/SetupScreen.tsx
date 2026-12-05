@@ -13,18 +13,19 @@ import { splitList } from '@utils/care.format';
 import { FONT_SIZES } from '@config/typography.config';
 import { useAppNavigation } from '@navigation/types';
 
-// First run: who is being cared for, and which specialist visit we are preparing for.
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+
+// Patient profile. Allergies and conditions shown everywhere come from here (the family fills them in).
 const SetupScreen = () => {
-  const { patient, session, refresh } = useCare();
+  const { patient, session, store, refresh, updateStore } = useCare();
   const nav = useAppNavigation();
   const [name, setName] = useState(patient?.name ?? '');
   const [dob, setDob] = useState<Date | null>(patient?.dob ? new Date(patient.dob) : null);
   const [sex, setSex] = useState<Sex>(patient?.sex ?? 'unknown');
+  const [blood, setBlood] = useState<string | null>(store.bloodGroup);
   const [relation, setRelation] = useState(patient?.relation ?? '');
   const [conditions, setConditions] = useState(patient?.knownConditions.join(', ') ?? '');
   const [allergies, setAllergies] = useState(patient?.allergies.join(', ') ?? '');
-  const [doctorName, setDoctorName] = useState('');
-  const [appointment, setAppointment] = useState<Date | null>(null);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
 
@@ -43,14 +44,9 @@ const SetupScreen = () => {
         noKnownAllergies: allergyList.length === 0,
       };
       const p = patient ? await careService.updatePatient(patient.id, body) : await careService.createPatient(body);
-      if (!session) {
-        await careService.createSession({
-          patientId: p.id,
-          specialty: 'cardiology',
-          doctorName: doctorName.trim() || undefined,
-          appointmentAt: appointment?.toISOString(),
-        });
-      }
+      // Records are filed under one backend session per patient; the caregiver never sees it.
+      if (!session) await careService.createSession({ patientId: p.id, specialty: 'general' });
+      updateStore((s) => ({ ...s, bloodGroup: blood }));
       await refresh();
       if (nav.canGoBack()) nav.goBack();
     } catch (e) {
@@ -62,8 +58,9 @@ const SetupScreen = () => {
 
   return (
     <Screen
-      title="Set up care profile"
-      subtitle="Used for the visit summary. You can change it later."
+      title={patient ? 'Patient profile' : 'Set up care profile'}
+      subtitle="Allergies and conditions here are shown on the Emergency summary."
+      onBack={nav.canGoBack() ? nav.goBack : undefined}
       footer={<AppButton label="Save and continue" onPress={save} loading={saving} fullWidth />}
     >
       <SectionTitle>Patient</SectionTitle>
@@ -77,10 +74,18 @@ const SetupScreen = () => {
           <Chip key={s} label={s[0].toUpperCase() + s.slice(1)} selected={sex === s} onPress={() => setSex(s)} />
         ))}
       </Chips>
-      <AppInput label="Your relation" placeholder="e.g. father" value={relation} onChangeText={setRelation} />
+      <AppText variant="secondary" size={FONT_SIZES.sm}>
+        Blood group
+      </AppText>
+      <Chips>
+        {BLOOD_GROUPS.map((b) => (
+          <Chip key={b} label={b} selected={blood === b} onPress={() => setBlood(blood === b ? null : b)} />
+        ))}
+      </Chips>
+      <AppInput label="You are the patient's" placeholder="e.g. daughter" value={relation} onChangeText={setRelation} />
       <AppInput
         label="Known conditions (comma separated)"
-        placeholder="e.g. Stroke, Hypertension"
+        placeholder="e.g. Stroke · Mar 2025, Hypertension"
         value={conditions}
         onChangeText={setConditions}
       />
@@ -90,20 +95,6 @@ const SetupScreen = () => {
         value={allergies}
         onChangeText={setAllergies}
       />
-
-      {!session && (
-        <>
-      <SectionTitle>Upcoming visit · Cardiology</SectionTitle>
-      <AppInput label="Doctor (optional)" placeholder="e.g. Dr. Meena" value={doctorName} onChangeText={setDoctorName} />
-      <AppDatePicker
-        label="Appointment (optional)"
-        mode="datetime"
-        value={appointment}
-        onChange={setAppointment}
-        minimumDate={new Date()}
-      />
-        </>
-      )}
     </Screen>
   );
 };

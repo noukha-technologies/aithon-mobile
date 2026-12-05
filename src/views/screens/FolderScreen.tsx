@@ -1,73 +1,155 @@
 import React, { useState } from 'react';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { ChevronRight, Folder } from 'lucide-react-native';
 import AppButton from '@components/AppButton';
-import { Chip, Chips, Empty, ListRow, Screen } from '@components/CareUI';
+import AppText from '@components/AppText';
+import { Chip, DocThumb, Empty, Screen, Segmented } from '@components/CareUI';
 import { useCare } from '@hooks/useCare';
 import { RootStackParamList } from '@navigation/types';
-import { DocumentKind } from '@api/care/care.types';
-import { formatDate, KIND_LABELS, PROVIDER_TYPE_LABELS } from '@utils/care.format';
-import { UNKNOWN_PROVIDER } from './RecordsScreen';
+import { CareRecord, filesLabel, formatDate, TYPE_LABELS, UNKNOWN_DOCTOR, UNKNOWN_HOSPITAL } from '@utils/care.format';
+import { COLORS } from '@config/colors.config';
+import { FONT_SIZES } from '@config/typography.config';
+import { RADIUS, SPACING } from '@config/spacing.config';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Folder'>;
+type Tab = 'records' | 'tests' | 'bills';
 
+const tabOf = (r: CareRecord): Tab => (r.type === 'bill' ? 'bills' : r.type === 'test' || r.type === 'scan' ? 'tests' : 'records');
+
+// F1-2 Doctor folder: Records / Tests / Bills tabs, each card shows category + note.
+// The same screen lists a hospital's doctors, a category (Emergency summary) or all bills.
 const FolderScreen = ({ route, navigation }: Props) => {
-  const { providerName } = route.params;
-  const { history, loading, refresh } = useCare();
-  const [kind, setKind] = useState<DocumentKind | null>(null);
+  const { hospital, doctor, category, bills, readOnly } = route.params;
+  const { records, loading, refresh } = useCare();
+  const [tab, setTab] = useState<Tab>('records');
 
-  const docs = (history?.documents ?? []).filter((d) => (d.provider.name || UNKNOWN_PROVIDER) === providerName);
-  const kinds = [...new Set(docs.map((d) => d.kind))];
-  const shown = docs.filter((d) => !kind || d.kind === kind);
+  let list = records;
+  if (hospital) list = list.filter((r) => r.hospital === hospital);
+  if (doctor) list = list.filter((r) => (r.doctor ?? UNKNOWN_DOCTOR) === doctor);
+  if (category) list = list.filter((r) => r.category === category);
+  if (bills) list = list.filter((r) => r.type === 'bill');
+
+  // A hospital with several doctors opens as a list of doctor folders first.
+  const doctors = [...new Set(list.map((r) => r.doctor ?? UNKNOWN_DOCTOR))];
+  const showDoctors = !!hospital && !doctor && doctors.length > 1;
+
+  const title = bills ? 'All bills' : category ?? doctor ?? hospital ?? 'Records';
+  const crumbs = ['Records', hospital, doctor].filter(Boolean).join(' › ');
+  const subtitle = category || bills ? `${list.length} items` : [hospital, `${list.length} items`].filter(Boolean).join(' · ');
+  const counts = { records: 0, tests: 0, bills: 0 };
+  list.forEach((r) => counts[tabOf(r)]++);
+  const shown = category || bills ? list : list.filter((r) => tabOf(r) === tab);
 
   return (
     <Screen
-      title={providerName}
-      subtitle={docs[0] ? `${PROVIDER_TYPE_LABELS[docs[0].provider.type]} · ${docs.length} item(s)` : undefined}
       onBack={navigation.goBack}
+      title={title}
+      subtitle={subtitle}
       refreshing={loading}
       onRefresh={refresh}
       footer={
-        <AppButton
-          label="+ Add record to this folder"
-          variant="outline"
-          fullWidth
-          onPress={() =>
-            navigation.navigate('Main', {
-              screen: 'Add',
-              params: { providerName: providerName === UNKNOWN_PROVIDER ? undefined : providerName },
-            })
-          }
-        />
+        !readOnly &&
+        !category &&
+        !bills && (
+          <AppButton
+            label="+ Add record to this folder"
+            variant="outline"
+            fullWidth
+            onPress={() =>
+              navigation.navigate('Main', {
+                screen: 'Add',
+                params: {
+                  hospital: hospital === UNKNOWN_HOSPITAL ? undefined : hospital,
+                  doctor: doctor === UNKNOWN_DOCTOR ? undefined : doctor,
+                },
+              })
+            }
+          />
+        )
       }
     >
-      {kinds.length > 1 && (
-        <Chips>
-          <Chip label={`All ${docs.length}`} selected={!kind} onPress={() => setKind(null)} />
-          {kinds.map((k) => (
-            <Chip
-              key={k}
-              label={`${KIND_LABELS[k]} ${docs.filter((d) => d.kind === k).length}`}
-              selected={kind === k}
-              onPress={() => setKind(k)}
-            />
-          ))}
-        </Chips>
+      {!category && !bills && (
+        <AppText variant="secondary" size={FONT_SIZES.xs}>
+          {crumbs}
+        </AppText>
       )}
-      {shown.map((d) => (
-        <ListRow
-          key={d.id}
-          title={KIND_LABELS[d.kind]}
-          subtitle={[
-            formatDate(d.docDate),
-            d.file.mime === 'application/pdf' ? 'PDF' : 'Photo',
-            d.status === 'extracted' ? `${d.factCount} details` : d.status,
-          ].join(' · ')}
-          onPress={() => navigation.navigate('Document', { documentId: d.id })}
-        />
-      ))}
-      {shown.length === 0 && <Empty text="Nothing here yet." />}
+
+      {showDoctors ? (
+        doctors.map((d) => (
+          <TouchableOpacity
+            key={d}
+            style={styles.card}
+            onPress={() => navigation.push('Folder', { hospital, doctor: d })}
+            accessibilityRole="button"
+          >
+            <Folder size={22} color={COLORS.text.primary} />
+            <View style={styles.flex}>
+              <AppText bold>{d}</AppText>
+              <AppText variant="secondary" size={FONT_SIZES.xs}>
+                {list.filter((r) => (r.doctor ?? UNKNOWN_DOCTOR) === d).length} items
+              </AppText>
+            </View>
+            <ChevronRight size={18} color={COLORS.text.secondary} />
+          </TouchableOpacity>
+        ))
+      ) : (
+        <>
+          {!category && !bills && (
+            <Segmented
+              options={[
+                { value: 'records', label: `Records ${counts.records}` },
+                { value: 'tests', label: `Tests ${counts.tests}` },
+                { value: 'bills', label: `Bills ${counts.bills}` },
+              ]}
+              value={tab}
+              onChange={setTab}
+            />
+          )}
+          {shown.map((r) => (
+            <TouchableOpacity
+              key={r.id}
+              style={styles.card}
+              onPress={() => navigation.navigate('Record', { recordId: r.id, readOnly })}
+              accessibilityRole="button"
+            >
+              <DocThumb doc={r.files[0]} size={48} />
+              <View style={[styles.flex, styles.gap]}>
+                <AppText bold>{TYPE_LABELS[r.type]}</AppText>
+                <AppText variant="secondary" size={FONT_SIZES.xs}>
+                  {[formatDate(r.date), filesLabel(r), r.note && `“${r.note}”`].filter(Boolean).join(' · ')}
+                </AppText>
+                {(category || bills) && (
+                  <AppText variant="secondary" size={FONT_SIZES.xs}>
+                    {[r.hospital, r.doctor].filter(Boolean).join(' › ')}
+                  </AppText>
+                )}
+                <View style={styles.row}>
+                  <Chip label={r.category} tone="dark" />
+                </View>
+              </View>
+            </TouchableOpacity>
+          ))}
+          {shown.length === 0 && <Empty text="Nothing here yet." />}
+        </>
+      )}
     </Screen>
   );
 };
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  gap: { gap: SPACING.xs },
+  row: { flexDirection: 'row' },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+    padding: SPACING.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.lg,
+  },
+});
 
 export default FolderScreen;

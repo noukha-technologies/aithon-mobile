@@ -1,19 +1,19 @@
 export const COLORS = {
-  primary: '#1E3A8A',    // Dark blue brand colour
-  primaryDark: '#172554',
-  primaryLight: '#E0E7FF',
-  secondary: '#0F172A',  // Deep navy for secondary buttons and dark chips
+  primary: '#111111',    // Black: CTAs and selected states (flow review v0.2 is black and white)
+  primaryDark: '#000000',
+  primaryLight: '#F0F0F0',
+  secondary: '#111111',
   white: '#FFFFFF',
   black: '#000000',
-  background: '#F5F5F5',
+  background: '#F0F0F0',
   surface: '#FFFFFF',
 
   text: {
-    primary: '#2D2D2D',
-    secondary: '#666666',
+    primary: '#111111',
+    secondary: '#595959',
     disabled: '#A3A3A3',
     white: '#FFFFFF',
-    green: '#1E3A8A', // brand text colour (key kept so AppText variant="green" still works)
+    green: '#111111', // brand text colour (key kept so AppText variant="green" still works)
     error: '#FF0000',
   },
 
@@ -24,9 +24,9 @@ export const COLORS = {
     info: '#2F80ED',
   },
 
-  border: '#E0E0E0',
-  borderFocused: '#1E3A8A',
-  divider: '#EFEFEF',
+  border: '#D4D4D4',
+  borderFocused: '#111111',
+  divider: '#ECECEC',
   disabled: '#F0F0F0',
   overlay: 'rgba(0, 0, 0, 0.5)',
   placeholder: '#999999',

@@ -1,40 +1,47 @@
 import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import { ClipboardList, Loader, UserRound } from 'lucide-react-native';
+import { Mic, TriangleAlert, UserRound } from 'lucide-react-native';
 import AppText from '@components/AppText';
-import AppButton from '@components/AppButton';
 import { Card, Chip, Chips, Empty, ListRow, Note, Screen, SectionTitle } from '@components/CareUI';
 import { useCare } from '@hooks/useCare';
 import { useAppSelector } from '@redux/hooks';
 import { selectUser } from '@redux/slices/auth/auth.selector';
 import { useAppNavigation } from '@navigation/types';
-import { formatDate, KIND_LABELS, patientLine } from '@utils/care.format';
+import { formatShort, patientLine, TYPE_LABELS, UNKNOWN_HOSPITAL } from '@utils/care.format';
 import { COLORS } from '@config/colors.config';
 import { FONT_SIZES } from '@config/typography.config';
 import { RADIUS, SPACING } from '@config/spacing.config';
 
+// F2-1 Home: patient card with allergy, one big Emergency button, voice button under it.
 const HomeScreen = () => {
   const nav = useAppNavigation();
   const user = useAppSelector(selectUser);
-  const { patient, session, history, loading, error, refresh } = useCare();
+  const { patient, records, store, loading, error, refresh } = useCare();
 
-  if (!patient || !history) {
+  if (!patient) {
     return (
-      <Screen title="CareBridge" refreshing={loading} onRefresh={refresh}>
-        {error ? <Note>{<AppText>{error}</AppText>}</Note> : <Empty text="Loading…" />}
+      <Screen title="Home" refreshing={loading} onRefresh={refresh}>
+        {error ? (
+          <Note>
+            <AppText>{error}</AppText>
+          </Note>
+        ) : (
+          <Empty text="Loading…" />
+        )}
       </Screen>
     );
   }
 
-  const { counts, documents, gaps } = history;
-  const processing = documents.filter((d) => d.status === 'processing' || d.status === 'uploaded').length;
-  const recent = [...documents].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3);
+  const hospitals = new Set(records.map((r) => r.hospital).filter((h) => h !== UNKNOWN_HOSPITAL));
+  const doctors = new Set(records.map((r) => r.doctor && `${r.hospital}|${r.doctor}`).filter(Boolean));
+  const bills = records.filter((r) => r.type === 'bill').length;
   const stats = [
-    { n: history.providers.length, label: 'Providers' },
-    { n: counts.documents, label: 'Records' },
-    { n: counts.facts, label: 'Details' },
-    { n: counts.pendingVerification, label: 'To check' },
+    { n: hospitals.size, label: 'Hospitals' },
+    { n: doctors.size, label: 'Doctors' },
+    { n: records.length - bills, label: 'Records' },
+    { n: bills, label: 'Bills' },
   ];
+  const recent = [...records].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3);
 
   return (
     <Screen refreshing={loading} onRefresh={refresh}>
@@ -58,13 +65,26 @@ const HomeScreen = () => {
       </View>
 
       <Card>
-        <AppText bold size={FONT_SIZES.md}>
-          {patientLine(patient) || 'Patient'}
-          {patient.relation ? ` · your ${patient.relation}` : ''}
-        </AppText>
-        <AppText variant="secondary" size={FONT_SIZES.sm}>
-          ABHA: not linked (simulated)
-        </AppText>
+        <TouchableOpacity
+          style={styles.patientRow}
+          onPress={() => nav.navigate('Setup')}
+          accessibilityRole="button"
+          accessibilityHint="Edit profile"
+        >
+          <View style={styles.photo}>
+            <AppText variant="secondary" size={FONT_SIZES.xs}>
+              Photo
+            </AppText>
+          </View>
+          <View style={styles.flex}>
+            <AppText bold size={FONT_SIZES.md}>
+              {patientLine(patient, store.bloodGroup) || 'Patient'}
+            </AppText>
+            <AppText variant="secondary" size={FONT_SIZES.sm}>
+              ABHA: not linked (simulated)
+            </AppText>
+          </View>
+        </TouchableOpacity>
         <Chips>
           {patient.knownConditions.map((c) => (
             <Chip key={c} label={c} />
@@ -74,28 +94,18 @@ const HomeScreen = () => {
           ))}
           {patient.noKnownAllergies && <Chip label="No known allergies" />}
         </Chips>
-        <TouchableOpacity onPress={() => nav.navigate('Setup')} accessibilityRole="button">
-          <AppText variant="green" size={FONT_SIZES.sm}>
-            Edit profile
-          </AppText>
-        </TouchableOpacity>
       </Card>
 
-      <AppButton
-        label="Summary for the doctor"
-        variant="secondary"
-        size="lg"
-        fullWidth
-        leftIcon={<ClipboardList size={22} color={COLORS.white} />}
-        onPress={() => nav.navigate('Summary')}
-      />
-      {session && (
-        <AppText variant="secondary" size={FONT_SIZES.sm}>
-          Preparing for {session.specialty}
-          {session.doctorName ? ` with ${session.doctorName}` : ''}
-          {session.appointmentAt ? ` · ${formatDate(session.appointmentAt)}` : ''}
+      <TouchableOpacity style={styles.emergency} onPress={() => nav.navigate('Emergency')} accessibilityRole="button">
+        <TriangleAlert size={24} color={COLORS.white} />
+        <AppText variant="white" bold size={FONT_SIZES.lg}>
+          Emergency summary
         </AppText>
-      )}
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.voice} onPress={() => nav.navigate('Voice')} accessibilityRole="button">
+        <Mic size={22} color={COLORS.text.primary} />
+        <AppText size={FONT_SIZES.md}>Ask for a record by voice</AppText>
+      </TouchableOpacity>
 
       <View style={styles.stats}>
         {stats.map((s) => (
@@ -110,37 +120,14 @@ const HomeScreen = () => {
         ))}
       </View>
 
-      {processing > 0 && (
-        <Note tone="info">
-          <View style={styles.inline}>
-            <Loader size={16} color={COLORS.status.info} />
-            <AppText size={FONT_SIZES.sm}>Reading {processing} record(s)… details appear in a moment.</AppText>
-          </View>
-        </Note>
-      )}
-      {counts.pendingVerification > 0 && (
-        <Note>
-          <AppText size={FONT_SIZES.sm}>
-            {counts.pendingVerification} details need your check before the doctor can see them.
-          </AppText>
-          <AppButton label="Check details" variant="outline" size="sm" onPress={() => nav.navigate('Summary')} />
-        </Note>
-      )}
-      {gaps.length > 0 && (
-        <Note>
-          <AppText size={FONT_SIZES.sm}>Missing for this visit: {gaps.map((g) => g.label).join(', ')}</AppText>
-        </Note>
-      )}
-
       <SectionTitle>Recently added</SectionTitle>
-      {recent.length === 0 && <Empty text="No records yet. Tap Scan to add a prescription or report." />}
-      {recent.map((d) => (
+      {recent.length === 0 && <Empty text="No records yet. Tap Add to save a prescription or report." />}
+      {recent.map((r) => (
         <ListRow
-          key={d.id}
-          title={`${KIND_LABELS[d.kind]} · ${d.provider.name ?? 'Unknown provider'}`}
-          subtitle={d.status === 'extracted' ? `${d.factCount} details` : d.status}
-          right={formatDate(d.docDate)}
-          onPress={() => nav.navigate('Document', { documentId: d.id })}
+          key={r.id}
+          title={`${TYPE_LABELS[r.type]} · ${r.doctor ?? r.hospital}`}
+          right={formatShort(r.date ?? r.createdAt)}
+          onPress={() => nav.navigate('Record', { recordId: r.id })}
         />
       ))}
     </Screen>
@@ -155,8 +142,41 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: RADIUS.full,
     backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  patientRow: { flexDirection: 'row', gap: SPACING.md, alignItems: 'center' },
+  photo: {
+    width: 56,
+    height: 56,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: COLORS.text.disabled,
+    backgroundColor: COLORS.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emergency: {
+    height: 64,
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACING.sm,
+  },
+  voice: {
+    height: 56,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1.5,
+    borderColor: COLORS.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+    paddingHorizontal: SPACING.lg,
   },
   stats: { flexDirection: 'row', gap: SPACING.sm },
   stat: {
@@ -167,7 +187,6 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
     paddingVertical: SPACING.sm,
   },
-  inline: { flexDirection: 'row', gap: SPACING.sm, alignItems: 'center' },
 });
 
 export default HomeScreen;

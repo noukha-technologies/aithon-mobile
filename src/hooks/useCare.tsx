@@ -1,27 +1,36 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import careService from '@api/care/care.service';
-import { CareSession, History, Patient } from '@api/care/care.types';
+import { CareSession, MedicalDocument, Patient } from '@api/care/care.types';
 import { getErrorMessage } from '@api/auth/auth.service';
+import { useAppSelector } from '@redux/hooks';
+import { selectUser } from '@redux/slices/auth/auth.selector';
+import { buildRecords, CareRecord } from '@utils/care.format';
+import { loadStore, RecordStore, saveStore } from '@utils/recordStore';
 
-// One caregiver, one patient, one care session (the MVP scope). Screens read everything from here.
+// One caregiver, one patient (the MVP scope). Screens read everything from here.
+// Files come from the backend; category / doctor / note / family / sharing history come from this phone.
 // ponytail: always picks the first patient and their latest session; add a switcher if a caregiver needs more.
 interface CareState {
   patient: Patient | null;
   session: CareSession | null;
-  history: History | null;
+  documents: MedicalDocument[];
+  records: CareRecord[];
+  store: RecordStore;
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
+  updateStore: (fn: (s: RecordStore) => RecordStore) => void;
+  logShare: (text: string) => void;
 }
 
 const CareContext = createContext<CareState | null>(null);
 
-const POLL_MS = 2500;
-
 export const CareProvider = ({ children }: { children: React.ReactNode }) => {
+  const userId = useAppSelector(selectUser)?.id ?? 'anonymous';
   const [patient, setPatient] = useState<Patient | null>(null);
   const [session, setSession] = useState<CareSession | null>(null);
-  const [history, setHistory] = useState<History | null>(null);
+  const [documents, setDocuments] = useState<MedicalDocument[]>([]);
+  const [store, setStore] = useState<RecordStore>(() => loadStore(userId));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,10 +40,10 @@ export const CareProvider = ({ children }: { children: React.ReactNode }) => {
       const [p] = await careService.listPatients();
       const sessions = p ? await careService.listSessions(p.id) : [];
       const s = sessions[0] || null;
-      const h = s ? await careService.getHistory(s.id) : null;
+      const docs = s ? await careService.listDocuments(s.id) : [];
       setPatient(p || null);
       setSession(s);
-      setHistory(h);
+      setDocuments(docs);
       setError(null);
     } catch (e) {
       setError(getErrorMessage(e, 'Could not load records'));
@@ -47,16 +56,27 @@ export const CareProvider = ({ children }: { children: React.ReactNode }) => {
     refresh();
   }, [refresh]);
 
-  // Uploads come back as "processing"; keep refreshing until extraction finishes.
-  const processing = history?.documents.some((d) => d.status === 'processing' || d.status === 'uploaded');
-  useEffect(() => {
-    if (!processing) return;
-    const t = setTimeout(refresh, POLL_MS);
-    return () => clearTimeout(t);
-  }, [processing, history, refresh]);
+  const updateStore = useCallback(
+    (fn: (s: RecordStore) => RecordStore) =>
+      setStore((prev) => {
+        const next = fn(prev);
+        saveStore(userId, next);
+        return next;
+      }),
+    [userId],
+  );
+
+  const logShare = useCallback(
+    (text: string) => updateStore((s) => ({ ...s, log: [{ text, at: new Date().toISOString() }, ...s.log].slice(0, 50) })),
+    [updateStore],
+  );
+
+  const records = useMemo(() => buildRecords(documents, store.meta), [documents, store.meta]);
 
   return (
-    <CareContext.Provider value={{ patient, session, history, loading, error, refresh }}>
+    <CareContext.Provider
+      value={{ patient, session, documents, records, store, loading, error, refresh, updateStore, logShare }}
+    >
       {children}
     </CareContext.Provider>
   );

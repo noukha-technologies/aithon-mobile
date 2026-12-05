@@ -1,5 +1,7 @@
-import React from 'react';
-import { RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View, ViewStyle, StyleProp } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Image, ImageURISource, RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View, ViewStyle, StyleProp } from 'react-native';
+import careService from '@api/care/care.service';
+import { MedicalDocument } from '@api/care/care.types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import AppText from '@components/AppText';
@@ -69,13 +71,45 @@ export const Card = ({ children, style }: { children: React.ReactNode; style?: S
   <View style={[styles.card, style]}>{children}</View>
 );
 
-export const SectionTitle = ({ children }: { children: React.ReactNode }) => (
-  <AppText bold size={FONT_SIZES.base} style={styles.section}>
-    {children}
+export const SectionTitle = ({ children, caps }: { children: React.ReactNode; caps?: boolean }) => (
+  <AppText
+    bold={!caps}
+    variant={caps ? 'secondary' : 'primary'}
+    size={caps ? FONT_SIZES.xs : FONT_SIZES.base}
+    style={[styles.section, caps && styles.caps]}
+  >
+    {caps && typeof children === 'string' ? children.toUpperCase() : children}
   </AppText>
 );
 
-export type ChipTone = 'neutral' | 'dark' | 'warning' | 'success';
+// Two or three equal tabs in a grey track (Folders / Timeline, Records / Tests / Bills).
+export const Segmented = <T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+}) => (
+  <View style={styles.segTrack}>
+    {options.map((o) => (
+      <TouchableOpacity
+        key={o.value}
+        style={[styles.segItem, value === o.value && styles.segActive]}
+        onPress={() => onChange(o.value)}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: value === o.value }}
+      >
+        <AppText size={FONT_SIZES.sm} bold={value === o.value}>
+          {o.label}
+        </AppText>
+      </TouchableOpacity>
+    ))}
+  </View>
+);
+
+export type ChipTone = 'neutral' | 'dark' | 'outline';
 
 export const Chip = ({
   label,
@@ -88,12 +122,18 @@ export const Chip = ({
   onPress?: () => void;
   tone?: ChipTone;
 }) => {
-  const bg = selected
-    ? COLORS.primary
-    : { neutral: COLORS.background, dark: COLORS.secondary, warning: COLORS.status.warning, success: COLORS.primaryLight }[tone];
-  const fg = selected || tone === 'dark' ? COLORS.white : COLORS.text.primary;
+  const dark = selected || tone === 'dark';
+  const bg = dark ? COLORS.primary : tone === 'outline' ? COLORS.white : COLORS.background;
+  const fg = dark ? COLORS.white : COLORS.text.primary;
   const body = (
-    <View style={[styles.chip, { backgroundColor: bg }, onPress && styles.chipTouch]}>
+    <View
+      style={[
+        styles.chip,
+        { backgroundColor: bg },
+        (tone === 'outline' || (onPress && !dark)) && styles.chipOutline,
+        onPress && styles.chipTouch,
+      ]}
+    >
       <AppText size={FONT_SIZES.sm} style={{ color: fg }}>
         {label}
       </AppText>
@@ -144,8 +184,9 @@ export const ListRow = ({
   </TouchableOpacity>
 );
 
-export const Note = ({ children, tone = 'warning' }: { children: React.ReactNode; tone?: 'warning' | 'info' }) => (
-  <View style={[styles.note, { borderLeftColor: COLORS.status[tone] }]}>{children}</View>
+// Grey box for notes; dashed for "check with family" style warnings.
+export const Note = ({ children, dashed }: { children: React.ReactNode; dashed?: boolean }) => (
+  <View style={[styles.note, dashed && styles.noteDashed]}>{children}</View>
 );
 
 export const Empty = ({ text }: { text: string }) => (
@@ -154,7 +195,41 @@ export const Empty = ({ text }: { text: string }) => (
   </AppText>
 );
 
+// Thumbnail of one uploaded file: the photo itself, or a "PDF" tile.
+export const DocThumb = ({
+  doc,
+  size = 48,
+  height,
+  style,
+}: {
+  doc?: MedicalDocument;
+  size?: number;
+  height?: number;
+  style?: StyleProp<ViewStyle>;
+}) => {
+  const [src, setSrc] = useState<ImageURISource | null>(null);
+  const pdf = doc?.file.mime === 'application/pdf';
+  useEffect(() => {
+    if (doc && !pdf) careService.fileSource(doc.id).then(setSrc);
+  }, [doc, pdf]);
+  const box = [styles.thumb, { width: size, height: height ?? size }, style];
+  if (!doc || pdf) {
+    return (
+      <View style={[box, styles.center]}>
+        {pdf && (
+          <AppText bold size={FONT_SIZES.xs}>
+            PDF
+          </AppText>
+        )}
+      </View>
+    );
+  }
+  return src ? <Image source={src} style={box as any} resizeMode="cover" /> : <View style={box} />;
+};
+
 const styles = StyleSheet.create({
+  thumb: { borderRadius: RADIUS.md, backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.border },
+  center: { alignItems: 'center', justifyContent: 'center' },
   screen: { flex: 1, backgroundColor: COLORS.white },
   flex: { flex: 1 },
   header: {
@@ -182,9 +257,14 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
   },
   section: { marginTop: SPACING.sm },
+  caps: { letterSpacing: 0.5 },
+  segTrack: { flexDirection: 'row', backgroundColor: COLORS.background, borderRadius: RADIUS.md, padding: SPACING.xs },
+  segItem: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.sm },
+  segActive: { backgroundColor: COLORS.white },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
   chip: { paddingHorizontal: SPACING.sm, paddingVertical: SPACING.xs, borderRadius: RADIUS.md },
-  chipTouch: { minHeight: 36, justifyContent: 'center', paddingHorizontal: SPACING.md },
+  chipTouch: { minHeight: 36, justifyContent: 'center', paddingHorizontal: SPACING.md, borderRadius: RADIUS.full },
+  chipOutline: { borderWidth: 1, borderColor: COLORS.border },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -196,11 +276,16 @@ const styles = StyleSheet.create({
   },
   rowTitle: { fontWeight: '500' },
   note: {
-    borderLeftWidth: 3,
     backgroundColor: COLORS.background,
     padding: SPACING.md,
     borderRadius: RADIUS.md,
     gap: SPACING.xs,
+  },
+  noteDashed: {
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: COLORS.text.secondary,
   },
   empty: { paddingVertical: SPACING.md },
 });
