@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, ImageURISource, Linking, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, ImageURISource, Linking, Modal, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import Config from 'react-native-config';
 import Toast from 'react-native-toast-message';
-import { FileText, Sparkles } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, FileText, Maximize2, Sparkles, X } from 'lucide-react-native';
 import AppButton from '@components/AppButton';
 import AppText from '@components/AppText';
+import ZoomableImage from '@components/ZoomableImage';
 import { Card, Chip, DocThumb, Empty, Note, Screen } from '@components/CareUI';
 import careService from '@api/care/care.service';
 import { getErrorMessage } from '@api/auth/auth.service';
@@ -20,7 +23,7 @@ import { hs, ms } from '@config/measurements.config';
 type Props = NativeStackScreenProps<RootStackParamList, 'Record'>;
 
 // F1-4 / F2-4 Saved record: original pages, category, source and note. Nothing re-typed or interpreted.
-// ponytail: pinch-to-zoom is iOS only (ScrollView zoom); Android needs a gesture-based zoom view.
+// Tap a page to open it full screen: pinch to zoom, drag to move, double-tap to zoom in / reset.
 const RecordScreen = ({ route, navigation }: Props) => {
   const { recordId, readOnly } = route.params;
   const { records, session } = useCare();
@@ -28,6 +31,8 @@ const RecordScreen = ({ route, navigation }: Props) => {
   const [page, setPage] = useState(0);
   const [src, setSrc] = useState<ImageURISource | null>(null);
   const [opening, setOpening] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+  const insets = useSafeAreaInsets();
   const file = record?.files[page];
   // Auto category: the AI is still reading the files and will fill the category (and doctor, if empty).
   const detecting = !!record?.files.some((f) => f.status === 'processing') && (record.category === 'Detecting…' || !record.doctor);
@@ -87,16 +92,19 @@ const RecordScreen = ({ route, navigation }: Props) => {
           <AppButton label="Open PDF" size="sm" variant="outline" loading={opening} onPress={openPdf} />
         </TouchableOpacity>
       ) : (
-        <ScrollView
+        <TouchableOpacity
           style={styles.preview}
-          maximumZoomScale={4}
-          minimumZoomScale={1}
-          centerContent
-          showsHorizontalScrollIndicator={false}
-          showsVerticalScrollIndicator={false}
+          activeOpacity={0.9}
+          onPress={() => src && setZoomed(true)}
+          accessibilityRole="imagebutton"
+          accessibilityLabel="Original page. Tap to zoom"
         >
-          {src && <Image source={src} style={styles.image} resizeMode="contain" accessibilityLabel="Original page" />}
-        </ScrollView>
+          {src && <Image source={src} style={styles.image} resizeMode="contain" />}
+          <View style={styles.zoomHint} pointerEvents="none">
+            <Maximize2 size={ms(14)} color={COLORS.white} />
+            <AppText style={styles.zoomHintText}>Tap to zoom</AppText>
+          </View>
+        </TouchableOpacity>
       )}
 
       {record.files.length > 1 && (
@@ -132,6 +140,51 @@ const RecordScreen = ({ route, navigation }: Props) => {
           </AppText>
         </Note>
       )}
+      <Modal visible={zoomed && !!src} animationType="fade" onRequestClose={() => setZoomed(false)} statusBarTranslucent>
+        {/* A Modal is its own root on Android, so gestures need their own root view. */}
+        <GestureHandlerRootView style={styles.viewer}>
+          {/* key: a new page starts un-zoomed */}
+          {src && <ZoomableImage key={file.id} source={src} accessibilityLabel={`Page ${page + 1}`} />}
+          <View style={[styles.viewerBar, { paddingTop: insets.top + SPACING.sm }]}>
+            <TouchableOpacity
+              onPress={() => setZoomed(false)}
+              style={styles.viewerBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+            >
+              <X size={ms(24)} color={COLORS.white} />
+            </TouchableOpacity>
+            <AppText style={styles.viewerTitle}>
+              {TYPE_LABELS[record.type]} · {page + 1} of {record.files.length}
+            </AppText>
+            <View style={styles.viewerBtn} />
+          </View>
+          {record.files.length > 1 && (
+            <View style={[styles.viewerNav, { paddingBottom: insets.bottom + SPACING.md }]}>
+              <TouchableOpacity
+                disabled={page === 0}
+                onPress={() => setPage((p) => p - 1)}
+                style={[styles.viewerBtn, page === 0 && styles.dim]}
+                accessibilityRole="button"
+                accessibilityLabel="Previous page"
+              >
+                <ChevronLeft size={ms(28)} color={COLORS.white} />
+              </TouchableOpacity>
+              <AppText style={styles.viewerHint}>Pinch or double-tap to zoom</AppText>
+              <TouchableOpacity
+                disabled={page === record.files.length - 1}
+                onPress={() => setPage((p) => p + 1)}
+                style={[styles.viewerBtn, page === record.files.length - 1 && styles.dim]}
+                accessibilityRole="button"
+                accessibilityLabel="Next page"
+              >
+                <ChevronRight size={ms(28)} color={COLORS.white} />
+              </TouchableOpacity>
+            </View>
+          )}
+        </GestureHandlerRootView>
+      </Modal>
+
       <Card style={styles.details}>
         <View style={styles.chips}>
           <Chip label={record.category} tone="dark" />
@@ -167,6 +220,48 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   image: { width: '100%', height: hs(358) },
+  zoomHint: {
+    position: 'absolute',
+    right: SPACING.sm,
+    bottom: SPACING.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.overlay,
+  },
+  zoomHintText: { ...TYPO.caption, color: COLORS.white },
+  viewer: { flex: 1, backgroundColor: COLORS.black },
+  viewerBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACING.md,
+    paddingBottom: SPACING.sm,
+    backgroundColor: COLORS.overlay,
+  },
+  viewerTitle: { ...TYPO.cardTitle, color: COLORS.white },
+  viewerBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  viewerNav: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACING.md,
+    paddingTop: SPACING.sm,
+    backgroundColor: COLORS.overlay,
+  },
+  viewerHint: { ...TYPO.caption, color: COLORS.white },
+  dim: { opacity: 0.3 },
   fileName: { ...TYPO.body, color: COLORS.text.secondary },
   thumbs: { flexDirection: 'row', gap: SPACING.sm, flexWrap: 'wrap' },
   thumbActive: { borderColor: COLORS.primary, borderWidth: 2 },
