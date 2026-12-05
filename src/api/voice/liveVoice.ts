@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Config from 'react-native-config';
 import { AudioBufferQueueSourceNode, AudioContext, AudioManager, AudioRecorder } from 'react-native-audio-api';
-import { TOKEN_KEYS } from '@constants/api.enums';
+import api from '@api/interceptor';
+import { API_ENDPOINTS, TOKEN_KEYS } from '@constants/api.enums';
 
 // Live speech-to-speech with the "Saathi" agent of aithon-agent-service.
 // Protocol: aithon-agent-service/app/voice/live.py (WS /v1/voice). Mic goes up as PCM16 mono 16 kHz binary frames;
@@ -31,12 +32,12 @@ export type VoiceEvent =
   | { type: 'error'; message: string }
   | { type: 'closed' }
   | {
-      type: 'tool_result';
-      status: 'ok' | 'error' | 'needs_confirmation' | string;
-      tool: string;
-      result: any;
-      action: PendingAction | null;
-    };
+    type: 'tool_result';
+    status: 'ok' | 'error' | 'needs_confirmation' | string;
+    tool: string;
+    result: any;
+    action: PendingAction | null;
+  };
 
 // Float32 [-1, 1] at any rate → PCM16 little-endian at 16 kHz (linear resample; fine for speech).
 const toPcm16 = (input: Float32Array, rate: number): ArrayBuffer => {
@@ -56,14 +57,23 @@ export class LiveVoice {
   private ctx: AudioContext | null = null;
   private queue: AudioBufferQueueSourceNode | null = null;
   private micOn = false;
+  private micWanted = false;
+  private micPermGranted = false;
+  private micChunks = 0;
+  private rxAudioChunks = 0;
 
-  constructor(private onEvent: (e: VoiceEvent) => void) {}
+  constructor(private onEvent: (e: VoiceEvent) => void) { }
 
   async connect(lang: VoiceLang, careSessionId?: string) {
+    // Refresh an expired access token via Axios interceptor before opening the WebSocket.
+    await api.get(API_ENDPOINTS.AUTH.ME).catch(() => { });
     const token = await AsyncStorage.getItem(TOKEN_KEYS.ACCESS);
-    const ws = new WebSocket(`${voiceBaseUrl.replace(/^http/, 'ws')}/v1/voice`);
+    const wsUrl = `${voiceBaseUrl.replace(/^http/, 'ws')}/v1/voice`;
+    console.log('[Voice] connecting', { wsUrl, isVoiceServiceReady, hasToken: !!token, lang, careSessionId });
+    const ws = new WebSocket(wsUrl);
     (ws as WebSocket & { binaryType: string }).binaryType = 'arraybuffer'; // RN supports it; its types omit it
-    ws.onopen = () =>
+    ws.onopen = () => {
+      console.log('[Voice] ws open -> sending start');
       ws.send(
         JSON.stringify({
           type: 'start',
@@ -72,15 +82,29 @@ export class LiveVoice {
           context: careSessionId ? { careSessionId } : undefined,
         }),
       );
+    };
     ws.onmessage = (m) => {
-      if (typeof m.data !== 'string') return this.play(m.data as ArrayBuffer);
+      if (typeof m.data !== 'string') {
+        this.rxAudioChunks += 1;
+        if (this.rxAudioChunks === 1 || this.rxAudioChunks % 20 === 0) {
+          console.log('[Voice] rx audio chunk', this.rxAudioChunks, (m.data as ArrayBuffer).byteLength);
+        }
+        return this.play(m.data as ArrayBuffer);
+      }
       const e = JSON.parse(m.data);
+      console.log('[Voice] rx event', e.type, e.type === 'error' ? e.message : '');
       if (e.type === 'interrupted') this.resetPlayback(); // user barged in: drop queued speech
       if (e.type === 'tool_result') e.action = e.action ?? null;
       this.onEvent(e);
     };
-    ws.onerror = () => this.onEvent({ type: 'error', message: 'Could not reach the voice service.' });
-    ws.onclose = () => this.onEvent({ type: 'closed' });
+    ws.onerror = (err) => {
+      console.warn('[Voice] ws error', err);
+      this.onEvent({ type: 'error', message: 'Could not reach the voice service.' });
+    };
+    ws.onclose = (ev) => {
+      console.log('[Voice] ws closed', ev.code, ev.reason);
+      this.onEvent({ type: 'closed' });
+    };
     this.ws = ws;
   }
 
@@ -90,23 +114,51 @@ export class LiveVoice {
 
   // Hold to speak: stream the mic while held.
   async startMic(): Promise<boolean> {
-    if ((await AudioManager.requestRecordingPermissions()) !== 'Granted') return false;
+    this.micWanted = true;
+    if (!this.micPermGranted) {
+      const perm = await AudioManager.requestRecordingPermissions();
+      console.log('[Voice] mic permission:', perm);
+      if (perm !== 'Granted') {
+        this.onEvent({ type: 'error', message: 'Microphone permission is needed to speak.' });
+        return false;
+      }
+      this.micPermGranted = true;
+    }
+    if (!this.micWanted) return false;
+    AudioManager.setSystemOptions({
+      ios: { category: 'playAndRecord', mode: 'voiceChat', options: ['defaultToSpeaker', 'allowBluetoothHFP'] },
+      android: { communicationDevice: 'speaker' },
+    });
+    await AudioManager.setAudioSessionActivity(true).catch(() => { });
+    if (!this.micWanted) return false;
     // Echo cancellation so Saathi's voice from the speaker is not sent back as the user's speech.
     this.recorder ??= new AudioRecorder({ androidInputPreset: 'voiceCommunication', iosVoiceProcessing: true });
+    this.micChunks = 0;
     this.recorder.onAudioReady({ sampleRate: MIC_RATE, bufferLength: MIC_CHUNK, channelCount: 1 }, ({ buffer }) => {
       if (this.micOn && this.ws?.readyState === WebSocket.OPEN) {
+        this.micChunks += 1;
+        if (this.micChunks === 1 || this.micChunks % 20 === 0) {
+          console.log('[Voice] tx mic chunk', this.micChunks, 'rate=', buffer.sampleRate, 'len=', buffer.length);
+        }
         this.ws.send(toPcm16(buffer.getChannelData(0), buffer.sampleRate));
       }
     });
     this.micOn = true;
     await this.recorder.start();
+    if (!this.micWanted) {
+      await this.stopMic();
+      return false;
+    }
+    console.log('[Voice] recorder started');
     return true;
   }
 
   async stopMic() {
+    this.micWanted = false;
     if (!this.micOn) return;
     this.micOn = false;
     await this.recorder?.stop();
+    console.log('[Voice] recorder stopped, sent chunks:', this.micChunks);
     this.send({ type: 'audio_end' });
   }
 
@@ -115,7 +167,7 @@ export class LiveVoice {
   cancel = (actionId: string) => this.send({ type: 'cancel', action_id: actionId });
 
   private play(data: ArrayBuffer) {
-    this.ctx ??= new AudioContext();
+    this.ctx ??= new AudioContext({ sampleRate: SPEECH_RATE });
     if (!this.queue) {
       this.queue = this.ctx.createBufferQueueSource();
       this.queue.connect(this.ctx.destination);
@@ -136,11 +188,11 @@ export class LiveVoice {
 
   async close() {
     this.send({ type: 'stop' });
-    await this.stopMic().catch(() => {});
+    await this.stopMic().catch(() => { });
     this.resetPlayback();
     this.ws?.close();
     this.ws = null;
-    await this.ctx?.close().catch(() => {});
+    await this.ctx?.close().catch(() => { });
     this.ctx = null;
   }
 }

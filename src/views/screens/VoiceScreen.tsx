@@ -9,7 +9,7 @@ import { DocThumb, Segmented } from '@components/CareUI';
 import { useCare } from '@hooks/useCare';
 import { isVoiceServiceReady, LiveVoice, PendingAction, VoiceEvent } from '@api/voice/liveVoice';
 import { RootStackParamList } from '@navigation/types';
-import { CareRecord, CATEGORIES, formatDate, RecordType, TYPE_LABELS } from '@utils/care.format';
+import { buildRecords, CareRecord, CATEGORIES, formatDate, RecordType, TYPE_LABELS } from '@utils/care.format';
 import { COLORS } from '@config/colors.config';
 import { FONT_SIZES } from '@config/typography.config';
 import { RADIUS, SPACING } from '@config/spacing.config';
@@ -113,12 +113,18 @@ const VoiceScreen = ({ navigation }: Props) => {
         case 'turn_complete':
           setMsgs((m) => m.map((x) => ({ ...x, done: true })));
           break;
-        case 'tool_result':
+        case 'tool_result': {
           if (e.status === 'needs_confirmation' && e.action) setPending(e.action);
-          if (e.tool === 'find_records' && e.status === 'ok') {
-            setFound(recordsForDocs((e.result?.matches ?? []).map((d: { id: string }) => d.id)));
+          if (e.status === 'ok' && e.result) {
+            const docs = e.result.matches ?? e.result.documents ?? (e.result.document ? [e.result.document] : null);
+            if (Array.isArray(docs)) {
+              const ids = docs.map((d: { id?: string }) => d.id).filter(Boolean) as string[];
+              const matched = recordsForDocs(ids);
+              setFound(matched.length ? matched : buildRecords(docs, {}));
+            }
           }
           break;
+        }
         case 'error':
           setNotice(e.message);
           break;
@@ -139,7 +145,6 @@ const VoiceScreen = ({ navigation }: Props) => {
     if (!voice.current || status !== 'live') return;
     setFound(null);
     if (await voice.current.startMic()) setTalking(true);
-    else setNotice(ta ? 'மைக் அனுமதி தேவை' : 'Microphone permission is needed to speak.');
   };
 
   const stopTalking = () => {
