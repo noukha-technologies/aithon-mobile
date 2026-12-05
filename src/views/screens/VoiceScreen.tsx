@@ -139,7 +139,6 @@ const VoiceScreen = ({ navigation }: Props) => {
     if (!voice.current || status !== 'live') return;
     setFound(null);
     if (await voice.current.startMic()) setTalking(true);
-    else setNotice(ta ? 'மைக் அனுமதி தேவை' : 'Microphone permission is needed to speak.');
   };
 
   const stopTalking = () => {
