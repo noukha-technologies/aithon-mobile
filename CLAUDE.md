@@ -49,7 +49,7 @@ Read this first. Every feature decision gets checked against it.
 | Piece | Status |
 |---|---|
 | Photo scan upload, extraction | functional (backend returns mock extraction while `AI_SERVICE_URL` is empty) |
-| PDF upload from phone | not built (needs a document picker + native rebuild) |
+| Camera / gallery / PDF upload from phone | functional in code (react-native-image-picker + @react-native-documents/picker); needs a native rebuild, and `pod install` on iOS |
 | Verify, checklist, gaps, conflicts | functional |
 | History, summary, share QR, clinician page | functional |
 | Voice agent | not built in mobile yet (wireframe screen exists) |
