@@ -21,6 +21,8 @@ interface CareState {
 
 const CareContext = createContext<CareState | null>(null);
 
+const POLL_MS = 3000;
+
 export const CareProvider = ({ children }: { children: React.ReactNode }) => {
   const [patient, setPatient] = useState<Patient | null>(null);
   const [session, setSession] = useState<CareSession | null>(null);
@@ -49,6 +51,14 @@ export const CareProvider = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // While the AI is still reading an upload, refresh so its auto category / doctor appear.
+  const reading = documents.some((d) => d.status === 'processing');
+  useEffect(() => {
+    if (!reading) return;
+    const t = setTimeout(refresh, POLL_MS);
+    return () => clearTimeout(t);
+  }, [reading, documents, refresh]);
 
   // Every share is logged on the server (Flow-Review principle). Logging never blocks the share itself.
   const logShare = useCallback(
