@@ -1,5 +1,6 @@
 export const API_ENDPOINTS = {
   AUTH: {
+    OTP_REQUEST: '/auth/otp/request',
     REGISTER: '/auth/register',
     LOGIN: '/auth/login',
     REFRESH: '/auth/refresh',
@@ -15,6 +16,7 @@ export const API_ENDPOINTS = {
 
 // Auth endpoints that must NOT get an Authorization header or trigger a token refresh.
 export const PUBLIC_AUTH_ENDPOINTS = [
+  API_ENDPOINTS.AUTH.OTP_REQUEST,
   API_ENDPOINTS.AUTH.REGISTER,
   API_ENDPOINTS.AUTH.LOGIN,
   API_ENDPOINTS.AUTH.REFRESH,

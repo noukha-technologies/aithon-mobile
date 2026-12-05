@@ -28,6 +28,12 @@ export const getErrorMessage = (error: any, fallback: string): string => {
 };
 
 const authService = {
+  // Step 1 of login and sign up. The OTP is simulated for now (always 1234, no SMS): `simulated` is true then.
+  requestOtp: async (phone: string): Promise<{ simulated: boolean }> => {
+    const response = await api.post(API_ENDPOINTS.AUTH.OTP_REQUEST, { phone });
+    return { simulated: !!response.data?.data?.simulated };
+  },
+
   register: async (payload: RegisterPayload): Promise<AuthUser> => {
     const response = await api.post(API_ENDPOINTS.AUTH.REGISTER, payload);
     const data: AuthResponse = response.data.data;
