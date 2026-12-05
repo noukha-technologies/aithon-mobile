@@ -1,12 +1,13 @@
-import React, { useRef, useState } from 'react';
-import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Mic, X } from 'lucide-react-native';
+import { Mic, Volume2, X } from 'lucide-react-native';
 import AppButton from '@components/AppButton';
 import AppText from '@components/AppText';
 import { DocThumb, Segmented } from '@components/CareUI';
 import { useCare } from '@hooks/useCare';
+import { isVoiceServiceReady, LiveVoice, PendingAction, VoiceEvent } from '@api/voice/liveVoice';
 import { RootStackParamList } from '@navigation/types';
 import { CareRecord, CATEGORIES, formatDate, RecordType, TYPE_LABELS } from '@utils/care.format';
 import { COLORS } from '@config/colors.config';
@@ -63,17 +64,125 @@ const findRecords = (records: CareRecord[], query: string) => {
   return type === 'bill' ? best : best.slice(0, 1);
 };
 
-// F4-2 Voice agent: Tamil / English; matches hospital, doctor, category, date.
-// ponytail: speech comes from the keyboard's mic (Gboard voice typing handles Tamil); in-app speech-to-text
-// and read-aloud need @react-native-voice/voice + a TTS module.
+type Msg = { role: 'user' | 'assistant'; text: string; done: boolean };
+
+// F4-2 Voice agent "Saathi" (aithon-agent-service, live speech-to-speech): Tamil / English; finds records by
+// hospital, doctor, category, date and answers aloud. Records it finds show with Open / Share; actions that change
+// data come back for Confirm / Cancel. Without VOICE_API_URL (or if the service is down) search runs on the phone.
 const VoiceScreen = ({ navigation }: Props) => {
   const insets = useSafeAreaInsets();
-  const { records } = useCare();
+  const { records, session } = useCare();
   const [lang, setLang] = useState<Lang>('en');
+  const [status, setStatus] = useState<'offline' | 'connecting' | 'live'>(isVoiceServiceReady ? 'connecting' : 'offline');
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [found, setFound] = useState<CareRecord[] | null>(null);
+  const [pending, setPending] = useState<PendingAction | null>(null);
+  const [talking, setTalking] = useState(false);
   const [text, setText] = useState('');
-  const [asked, setAsked] = useState('');
-  const input = useRef<React.ElementRef<typeof TextInput>>(null);
-  const results = asked ? findRecords(records, asked) : [];
+  const [notice, setNotice] = useState<string | null>(null);
+  const voice = useRef<LiveVoice | null>(null);
+  const recordsRef = useRef(records);
+  recordsRef.current = records;
+  const ta = lang === 'ta';
+
+  // Agent results name documents; show the records (all pages) they belong to.
+  const recordsForDocs = (docIds: string[]) =>
+    recordsRef.current.filter((r) => r.files.some((f) => docIds.includes(f.id)));
+
+  // One live session per screen visit and language; closed when the screen closes.
+  useEffect(() => {
+    if (!isVoiceServiceReady) return;
+    setStatus('connecting');
+    setMsgs([]);
+    const live = new LiveVoice((e: VoiceEvent) => {
+      switch (e.type) {
+        case 'ready':
+          setStatus('live');
+          setNotice(null);
+          break;
+        case 'transcript':
+          // Transcripts arrive in pieces; keep adding to the open bubble of the same speaker.
+          setMsgs((m) => {
+            const last = m[m.length - 1];
+            if (last && last.role === e.role && !last.done) {
+              return [...m.slice(0, -1), { ...last, text: `${last.text}${e.text}` }];
+            }
+            return [...m, { role: e.role, text: e.text, done: false }];
+          });
+          break;
+        case 'turn_complete':
+          setMsgs((m) => m.map((x) => ({ ...x, done: true })));
+          break;
+        case 'tool_result':
+          if (e.status === 'needs_confirmation' && e.action) setPending(e.action);
+          if (e.tool === 'find_records' && e.status === 'ok') {
+            setFound(recordsForDocs((e.result?.matches ?? []).map((d: { id: string }) => d.id)));
+          }
+          break;
+        case 'error':
+          setNotice(e.message);
+          break;
+        case 'closed':
+          setStatus('offline');
+          break;
+      }
+    });
+    voice.current = live;
+    live.connect(lang, session?.id);
+    return () => {
+      live.close();
+      voice.current = null;
+    };
+  }, [lang, session?.id]);
+
+  const startTalking = async () => {
+    if (!voice.current || status !== 'live') return;
+    setFound(null);
+    if (await voice.current.startMic()) setTalking(true);
+    else setNotice(ta ? 'மைக் அனுமதி தேவை' : 'Microphone permission is needed to speak.');
+  };
+
+  const stopTalking = () => {
+    setTalking(false);
+    voice.current?.stopMic();
+  };
+
+  const submitTyped = () => {
+    const q = text.trim();
+    if (!q) return;
+    setText('');
+    if (status === 'live' && voice.current) {
+      setFound(null);
+      setMsgs((m) => [...m, { role: 'user', text: q, done: true }]);
+      voice.current.sendText(q);
+    } else {
+      setMsgs([{ role: 'user', text: q, done: true }]);
+      setFound(findRecords(records, q));
+    }
+  };
+
+  const answer = (ok: boolean) => {
+    if (!pending) return;
+    if (ok) voice.current?.confirm(pending.action_id);
+    else voice.current?.cancel(pending.action_id);
+    setPending(null);
+  };
+
+  const micLabel = talking
+    ? ta
+      ? 'கேட்கிறது… விட்டால் அனுப்பும்'
+      : 'Listening… release to send'
+    : status === 'connecting'
+    ? ta
+      ? 'இணைக்கிறது…'
+      : 'Connecting…'
+    : status === 'live'
+    ? ta
+      ? 'பேச அழுத்திப் பிடிக்கவும்'
+      : 'Hold to speak'
+    : ta
+    ? 'குரல் சேவை இல்லை · தட்டச்சு செய்யவும்'
+    : 'Voice offline · type instead';
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + SPACING.md, paddingBottom: insets.bottom + SPACING.lg }]}>
@@ -94,82 +203,103 @@ const VoiceScreen = ({ navigation }: Props) => {
       </View>
 
       <AppText bold size={FONT_SIZES.xl}>
-        {lang === 'ta' ? 'பதிவைக் கேளுங்கள்' : 'Ask for a record'}
+        {ta ? 'பதிவைக் கேளுங்கள்' : 'Ask for a record'}
       </AppText>
       <AppText variant="secondary" size={FONT_SIZES.sm}>
-        {lang === 'ta'
+        {ta
           ? 'உதாரணம்: “கடைசி டிஸ்சார்ஜ்” · “புதிய மருந்து சீட்டு” · “Hospital B பில்”'
           : 'Try: “Last discharge summary” · “Latest prescription” · “Hospital B bills”'}
       </AppText>
 
-      {!!asked && (
-        <View style={styles.bubble}>
-          <AppText size={FONT_SIZES.sm}>{asked}</AppText>
-        </View>
-      )}
+      <ScrollView style={styles.flex} contentContainerStyle={styles.chat}>
+        {msgs.map((m, i) => (
+          <View key={i} style={[styles.bubble, m.role === 'user' ? styles.userBubble : styles.botBubble]}>
+            {m.role === 'assistant' && <Volume2 size={14} color={COLORS.text.secondary} />}
+            <AppText size={FONT_SIZES.sm} style={styles.bubbleText}>
+              {m.text}
+            </AppText>
+          </View>
+        ))}
 
-      {!!asked && (
-        <View style={styles.result}>
-          <AppText variant="secondary" size={FONT_SIZES.xs}>
-            {results.length ? `Found ${results.length} record${results.length > 1 ? 's' : ''}` : 'No matching record. Try the hospital, doctor or type.'}
-          </AppText>
-          {results.map((r) => (
-            <View key={r.id} style={styles.match}>
-              <View style={styles.matchRow}>
-                <DocThumb doc={r.files[0]} size={48} />
-                <View style={styles.flex}>
-                  <AppText bold>
-                    {r.category} · {TYPE_LABELS[r.type]}
-                  </AppText>
-                  <AppText variant="secondary" size={FONT_SIZES.xs}>
-                    {[formatDate(r.date), r.hospital, r.doctor, TYPE_LABELS[r.type]].filter(Boolean).join(' › ')}
-                  </AppText>
+        {found && (
+          <View style={styles.result}>
+            <AppText variant="secondary" size={FONT_SIZES.xs}>
+              {found.length
+                ? `Found ${found.length} record${found.length > 1 ? 's' : ''}`
+                : 'No matching record. Try the hospital, doctor or type.'}
+            </AppText>
+            {found.map((r) => (
+              <View key={r.id} style={styles.match}>
+                <View style={styles.matchRow}>
+                  <DocThumb doc={r.files[0]} size={48} />
+                  <View style={styles.flex}>
+                    <AppText bold>
+                      {r.category} · {TYPE_LABELS[r.type]}
+                    </AppText>
+                    <AppText variant="secondary" size={FONT_SIZES.xs}>
+                      {[formatDate(r.date), r.hospital, r.doctor, TYPE_LABELS[r.type]].filter(Boolean).join(' › ')}
+                    </AppText>
+                  </View>
+                </View>
+                <View style={styles.row}>
+                  <AppButton
+                    label="Open"
+                    variant="outline"
+                    size="sm"
+                    style={styles.flex}
+                    onPress={() => navigation.navigate('Record', { recordId: r.id })}
+                  />
+                  <AppButton
+                    label="Share with doctor"
+                    size="sm"
+                    style={styles.flex}
+                    onPress={() => navigation.navigate('Main', { screen: 'Family' })}
+                  />
                 </View>
               </View>
-              <View style={styles.row}>
-                <AppButton
-                  label="Open"
-                  variant="outline"
-                  size="sm"
-                  style={styles.flex}
-                  onPress={() => navigation.navigate('Record', { recordId: r.id })}
-                />
-                <AppButton
-                  label="Share with doctor"
-                  size="sm"
-                  style={styles.flex}
-                  onPress={() => navigation.navigate('Main', { screen: 'Family' })}
-                />
-              </View>
-            </View>
-          ))}
-        </View>
-      )}
+            ))}
+          </View>
+        )}
 
-      <View style={styles.flex} />
+        {pending && (
+          <View style={styles.result}>
+            <AppText size={FONT_SIZES.sm}>{pending.prompt}</AppText>
+            <View style={styles.row}>
+              <AppButton label="Cancel" variant="outline" size="sm" style={styles.flex} onPress={() => answer(false)} />
+              <AppButton label="Confirm" size="sm" style={styles.flex} onPress={() => answer(true)} />
+            </View>
+          </View>
+        )}
+
+        {!!notice && (
+          <View style={styles.notice}>
+            <AppText size={FONT_SIZES.sm}>{notice}</AppText>
+          </View>
+        )}
+      </ScrollView>
+
       <TextInput
-        ref={input}
         style={styles.input}
         value={text}
         onChangeText={setText}
-        placeholder={lang === 'ta' ? 'பேச கீபோர்டு மைக்கை அழுத்தவும்' : 'Tap the mic on your keyboard and speak'}
+        placeholder={ta ? 'அல்லது இங்கே தட்டச்சு செய்யவும்' : 'Or type it here'}
         placeholderTextColor={COLORS.placeholder}
         returnKeyType="search"
-        onSubmitEditing={() => {
-          setAsked(text.trim());
-          setText('');
-        }}
+        onSubmitEditing={submitTyped}
       />
-      <TouchableOpacity
-        style={styles.mic}
-        onPress={() => input.current?.focus()}
+      <Pressable
+        style={[styles.mic, talking && styles.micOn, status !== 'live' && styles.micOff]}
+        onPressIn={startTalking}
+        onPressOut={stopTalking}
+        disabled={status !== 'live'}
         accessibilityRole="button"
-        accessibilityLabel="Speak"
+        accessibilityLabel="Hold to speak"
+        accessibilityState={{ disabled: status !== 'live' }}
       >
-        <Mic size={28} color={COLORS.white} />
-      </TouchableOpacity>
+        {status === 'connecting' ? <ActivityIndicator color={COLORS.white} /> : <Mic size={28} color={COLORS.white} />}
+      </Pressable>
       <AppText variant="secondary" size={FONT_SIZES.xs} style={styles.center}>
-        {lang === 'ta' ? 'பேச அழுத்தவும்' : 'Tap to speak'}
+        {micLabel}
       </AppText>
     </View>
   );
@@ -181,17 +311,16 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   close: { width: 44, height: 44, justifyContent: 'center' },
   lang: { width: 200 },
-  bubble: {
-    alignSelf: 'flex-end',
-    maxWidth: '80%',
-    backgroundColor: COLORS.background,
-    borderRadius: RADIUS.lg,
-    padding: SPACING.md,
-  },
+  chat: { gap: SPACING.sm, paddingVertical: SPACING.sm },
+  bubble: { maxWidth: '85%', borderRadius: RADIUS.lg, padding: SPACING.md, flexDirection: 'row', gap: SPACING.xs },
+  userBubble: { alignSelf: 'flex-end', backgroundColor: COLORS.background },
+  botBubble: { alignSelf: 'flex-start', borderWidth: 1, borderColor: COLORS.border },
+  bubbleText: { flexShrink: 1 },
   result: { borderWidth: 1.5, borderColor: COLORS.primary, borderRadius: RADIUS.lg, padding: SPACING.md, gap: SPACING.sm },
   match: { gap: SPACING.sm },
   matchRow: { flexDirection: 'row', gap: SPACING.md, alignItems: 'center' },
   row: { flexDirection: 'row', gap: SPACING.sm },
+  notice: { backgroundColor: COLORS.background, borderRadius: RADIUS.md, padding: SPACING.md },
   input: {
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -210,6 +339,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  micOn: { transform: [{ scale: 1.15 }], backgroundColor: COLORS.status.error },
+  micOff: { backgroundColor: COLORS.text.disabled },
   center: { textAlign: 'center' },
 });
 

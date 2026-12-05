@@ -6,12 +6,14 @@ import AppDatePicker from '@components/AppDatePicker';
 import AppText from '@components/AppText';
 import { Chip, Chips, Screen, SectionTitle } from '@components/CareUI';
 import careService from '@api/care/care.service';
-import { BLOOD_GROUPS, BloodGroup, Sex } from '@api/care/care.types';
+import { Sex } from '@api/care/care.types';
 import { getErrorMessage } from '@api/auth/auth.service';
 import { useCare } from '@hooks/useCare';
 import { splitList } from '@utils/care.format';
 import { FONT_SIZES } from '@config/typography.config';
 import { useAppNavigation } from '@navigation/types';
+
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 // Patient profile. Allergies and conditions shown everywhere come from here (the family fills them in).
 const SetupScreen = () => {
@@ -20,7 +22,7 @@ const SetupScreen = () => {
   const [name, setName] = useState(patient?.name ?? '');
   const [dob, setDob] = useState<Date | null>(patient?.dob ? new Date(patient.dob) : null);
   const [sex, setSex] = useState<Sex>(patient?.sex ?? 'unknown');
-  const [blood, setBlood] = useState<BloodGroup | null>(patient?.bloodGroup ?? null);
+  const [blood, setBlood] = useState<string | null>(patient?.bloodGroup ?? null);
   const [relation, setRelation] = useState(patient?.relation ?? '');
   const [conditions, setConditions] = useState(patient?.knownConditions.join(', ') ?? '');
   const [allergies, setAllergies] = useState(patient?.allergies.join(', ') ?? '');

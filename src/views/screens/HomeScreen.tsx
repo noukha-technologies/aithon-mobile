@@ -78,7 +78,7 @@ const HomeScreen = () => {
           </View>
           <View style={styles.flex}>
             <AppText bold size={FONT_SIZES.md}>
-              {patientLine(patient, patient?.bloodGroup) || 'Patient'}
+              {patientLine(patient, patient.bloodGroup) || 'Patient'}
             </AppText>
             <AppText variant="secondary" size={FONT_SIZES.sm}>
               ABHA: not linked (simulated)

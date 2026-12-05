@@ -1,5 +1,4 @@
 import { DocumentKind, MedicalDocument, Patient } from '@api/care/care.types';
-
 export type RecordType = 'prescription' | 'test' | 'scan' | 'discharge' | 'bill';
 
 // Category and type lists from Flow-Review v0.2, F1-3.
@@ -56,7 +55,7 @@ export interface CareRecord {
   files: MedicalDocument[];
 }
 
-// Files saved together share a recordId (set on upload); older files without one stand alone.
+// Files uploaded together share a recordId; older uploads without one stand alone.
 export const buildRecords = (documents: MedicalDocument[]): CareRecord[] => {
   const byId = new Map<string, CareRecord>();
   for (const d of documents) {
@@ -71,9 +70,9 @@ export const buildRecords = (documents: MedicalDocument[]): CareRecord[] => {
       type: KIND_TO_TYPE[d.kind] ?? 'prescription',
       category: d.category ?? 'General',
       hospital: d.provider.name || UNKNOWN_HOSPITAL,
-      doctor: d.doctorName,
+      doctor: d.doctorName ?? null,
       date: d.docDate,
-      note: d.note,
+      note: d.note ?? null,
       addedBy: d.addedBy?.name?.split(' ')[0] ?? null,
       createdAt: d.createdAt,
       files: [d],

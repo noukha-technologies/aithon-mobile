@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { Linking, Share, StyleSheet, TouchableOpacity, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import Toast from 'react-native-toast-message';
@@ -8,9 +9,12 @@ import AppInput from '@components/AppInput';
 import AppText from '@components/AppText';
 import { Card, Empty, Screen, SectionTitle } from '@components/CareUI';
 import careService from '@api/care/care.service';
-import { getErrorMessage, isIndianMobile } from '@api/auth/auth.service';
+import { getErrorMessage } from '@api/auth/auth.service';
 import { useCare } from '@hooks/useCare';
+import { FamilyMember, ShareEvent } from '@api/care/care.types';
+import PhoneNumberInput, { PhoneNumberValue } from '@components/PhoneNumberInput';
 import { ageOf, formatDate, formatMade, formatTime } from '@utils/care.format';
+import { isIndianMobile, toE164 } from '@utils/phone';
 import { COLORS } from '@config/colors.config';
 import { FONT_SIZES } from '@config/typography.config';
 import { RADIUS, SPACING } from '@config/spacing.config';
@@ -18,17 +22,37 @@ import { summaryParts } from './EmergencyScreen';
 
 type How = 'whatsapp' | 'qr';
 
-// F3-3 Share + family: send the summary or show a QR, list family, log every share.
+const EMPTY_MEMBER = { phone: { countryCode: '+91', number: '' } as PhoneNumberValue, relation: '', city: '' };
+
+// F3-3 Share + family: send the summary or show a QR, list family, log every share (all stored on the server).
 // ponytail: sends the summary as text + a link to the originals; a real PDF needs a PDF generator module.
 const FamilyScreen = () => {
-  const { patient, session, records, family, shareLog, isOwner, refresh, logShare } = useCare();
+  const { patient, session, records, isOwner, logShare } = useCare();
   const [how, setHow] = useState<How>('whatsapp');
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [family, setFamily] = useState<FamilyMember[]>([]);
+  const [events, setEvents] = useState<ShareEvent[]>([]);
   const [adding, setAdding] = useState(false);
-  const [member, setMember] = useState({ phone: '', relation: '', city: '' });
-  const [phoneError, setPhoneError] = useState<string>();
-  const [savingMember, setSavingMember] = useState(false);
+  const [member, setMember] = useState(EMPTY_MEMBER);
+  const [memberError, setMemberError] = useState<string>();
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!patient) return;
+    const [f, e] = await Promise.all([
+      careService.listFamily(patient.id).catch(() => [] as FamilyMember[]),
+      careService.listShareLog(patient.id).catch(() => [] as ShareEvent[]),
+    ]);
+    setFamily(f);
+    setEvents(e);
+  }, [patient]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
 
   const madeAt = new Date();
   const { categories, prescription, discharge } = summaryParts(records);
@@ -64,6 +88,7 @@ const FamilyScreen = () => {
         else await Share.share({ message });
         logShare('whatsapp_sent');
       }
+      setTimeout(load, 500); // pick up the new log entries
     } catch (e) {
       Toast.show({ type: 'error', text1: getErrorMessage(e, 'Could not share') });
     } finally {
@@ -71,24 +96,41 @@ const FamilyScreen = () => {
     }
   };
 
-  // The helper must already have signed up with this phone number; the backend says so if not.
+  // Helpers are added by mobile number and must have signed up already.
   const addMember = async () => {
     if (!patient) return;
-    if (!isIndianMobile(member.phone)) return setPhoneError('Enter a valid 10 digit mobile number');
-    setSavingMember(true);
+    if (!isIndianMobile(member.phone.number)) return setMemberError('Enter a 10 digit mobile number');
+    setBusy('add');
     try {
       await careService.addFamilyMember(patient.id, {
-        phone: member.phone.trim(),
+        phone: toE164(member.phone),
         relation: member.relation.trim() || undefined,
         city: member.city.trim() || undefined,
       });
-      setMember({ phone: '', relation: '', city: '' });
+      setMember(EMPTY_MEMBER);
       setAdding(false);
-      await refresh();
-    } catch (e) {
-      Toast.show({ type: 'error', text1: getErrorMessage(e, 'Could not add family member') });
+      load();
+    } catch (e: any) {
+      setMemberError(
+        e?.response?.status === 404
+          ? 'No account with this number. Ask them to sign up in the app first.'
+          : getErrorMessage(e, 'Could not add'),
+      );
     } finally {
-      setSavingMember(false);
+      setBusy(null);
+    }
+  };
+
+  const removeMember = async (m: FamilyMember) => {
+    if (!patient) return;
+    setBusy(m.userId);
+    try {
+      await careService.removeFamilyMember(patient.id, m.userId);
+      load();
+    } catch (e) {
+      Toast.show({ type: 'error', text1: getErrorMessage(e, 'Could not remove') });
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -148,8 +190,11 @@ const FamilyScreen = () => {
       {family.map((f) => (
         <View key={f.userId} style={styles.member}>
           <AppText size={FONT_SIZES.sm} style={styles.flex}>
-            {[`${f.name ?? f.phone}${f.isYou ? ' (you)' : ''}`, f.relation, f.city].filter(Boolean).join(' · ')}
+            {[f.isYou ? `${f.name} (you)` : f.name, f.relation, f.city].filter(Boolean).join(' · ')}
           </AppText>
+          {isOwner && f.role === 'helper' && (
+            <AppButton label="Remove" variant="ghost" size="sm" loading={busy === f.userId} onPress={() => removeMember(f)} />
+          )}
           <View style={[styles.role, f.role === 'owner' && styles.roleOwner]}>
             <AppText size={FONT_SIZES.xs} variant={f.role === 'owner' ? 'white' : 'primary'}>
               {f.role === 'owner' ? 'Owner' : 'Helper'}
@@ -161,14 +206,14 @@ const FamilyScreen = () => {
       {isOwner &&
         (adding ? (
           <Card>
-            <AppInput
-              label="Mobile number"
-              placeholder="Their app login number"
+            <PhoneNumberInput
+              label="Their mobile number"
               value={member.phone}
-              onChangeText={(phone) => { setMember((m) => ({ ...m, phone })); setPhoneError(undefined); }}
-              keyboardType="phone-pad"
-              maxLength={14}
-              error={phoneError}
+              onChange={(phone) => {
+                setMember((m) => ({ ...m, phone }));
+                setMemberError(undefined);
+              }}
+              error={memberError}
             />
             <AppInput
               label="Relation to patient"
@@ -177,15 +222,15 @@ const FamilyScreen = () => {
               onChangeText={(relation) => setMember((m) => ({ ...m, relation }))}
             />
             <AppInput label="City" placeholder="e.g. Coimbatore" value={member.city} onChangeText={(city) => setMember((m) => ({ ...m, city }))} />
-            <AppButton label="Add helper" onPress={addMember} loading={savingMember} disabled={savingMember} fullWidth />
+            <AppButton label="Add helper" onPress={addMember} loading={busy === 'add'} fullWidth />
           </Card>
         ) : (
           <AppButton label="+ Add family member" variant="ghost" size="sm" onPress={() => setAdding(true)} />
         ))}
 
       <SectionTitle>Sharing history</SectionTitle>
-      {shareLog.length === 0 && <Empty text="Nothing shared yet." />}
-      {shareLog.map((e) => (
+      {events.length === 0 && <Empty text="Nothing shared yet." />}
+      {events.map((e) => (
         <View key={e.id} style={styles.member}>
           <AppText size={FONT_SIZES.sm} style={styles.flex}>
             {e.text}

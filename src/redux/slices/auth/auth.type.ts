@@ -1,10 +1,9 @@
 export interface AuthUser {
     id: string;
+    phone: string;
+    age?: number;
+    role?: string;
     name: string;
-    phone: string; // "+91XXXXXXXXXX"
-    age: number;
-    role: 'user' | 'admin';
-    createdAt: string;
 }
 
 export interface AuthState {

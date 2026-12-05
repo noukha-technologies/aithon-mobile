@@ -58,7 +58,7 @@ const ProfileScreen = () => {
             </View>
             
             <View style={styles.infoCard}>
-                <AppText variant="secondary">Phone</AppText>
+                <AppText variant="secondary">Mobile number</AppText>
                 <AppText bold size={18}>{user?.phone ?? 'N/A'}</AppText>
             </View>
 

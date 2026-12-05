@@ -11,12 +11,9 @@ export interface Patient {
   knownConditions: string[];
   allergies: string[];
   noKnownAllergies: boolean;
-  bloodGroup: BloodGroup | null;
-  role?: 'owner' | 'helper'; // the logged-in user's role for this patient
+  bloodGroup: string | null;
+  role: 'owner' | 'helper'; // the caller's role for this patient
 }
-
-export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
-export type BloodGroup = (typeof BLOOD_GROUPS)[number];
 
 export interface CreatePatientPayload {
   name: string;
@@ -26,7 +23,7 @@ export interface CreatePatientPayload {
   knownConditions?: string[];
   allergies?: string[];
   noKnownAllergies?: boolean;
-  bloodGroup?: BloodGroup | null;
+  bloodGroup?: string | null;
 }
 
 export type ChecklistStatus = 'pending' | 'found' | 'missing' | 'skipped';
@@ -62,10 +59,6 @@ export interface CareSession {
   checklist?: ChecklistItem[];
 }
 
-// GET /sessions/:id/history sends this smaller session object.
-export type HistorySession = Pick<CareSession, 'id' | 'specialty' | 'doctorName' | 'appointmentAt' | 'status'>;
-
-// 'bill' is filed as it is: the backend does not run extraction on bills.
 export type DocumentKind = 'prescription' | 'lab_report' | 'discharge_summary' | 'imaging' | 'bill' | 'other';
 export type ProviderType = 'hospital' | 'lab' | 'clinic' | 'pharmacy' | 'other';
 export type DocumentStatus = 'uploaded' | 'processing' | 'extracted' | 'failed';
@@ -73,22 +66,20 @@ export type DocumentStatus = 'uploaded' | 'processing' | 'extracted' | 'failed';
 export interface MedicalDocument {
   id: string;
   sessionId: string;
-  patientId: string;
   kind: DocumentKind;
   source: 'scan' | 'pdf' | 'digital';
   provider: { name: string | null; type: ProviderType };
   docDate: string | null;
-  // Record details: files saved together share one recordId, in page order.
+  // Flow-Review record details. One record = several files sharing recordId, ordered by page.
   recordId: string | null;
   page: number | null;
   category: string | null;
   doctorName: string | null;
   note: string | null;
-  addedBy: { id: string; name: string | null } | null;
+  addedBy: { id: string; name: string } | null;
   file: { name: string; mime: string; size: number };
   status: DocumentStatus;
   error: string | null;
-  extractedAt: string | null;
   factCount: number;
   createdAt: string;
 }
@@ -119,16 +110,13 @@ export interface FactData {
 
 export interface Fact {
   id: string;
-  sessionId: string;
   documentId: string | null;
   type: FactType;
-  data: FactData; // edited data when the caregiver edited it, else the original
-  originalData: FactData;
+  data: FactData;
   date: string | null;
   confidence: number | null;
   source: { page?: number; snippet?: string; by: 'extraction' | 'caregiver' } | null;
   verification: Verification;
-  verifiedAt: string | null;
 }
 
 export interface NamedEntry {
@@ -144,7 +132,6 @@ export interface Medication {
   frequency: string | null;
   lastSeen: string | null;
   provider: string | null;
-  sources: { factId: string; documentId: string | null; provider: string | null; date: string | null }[];
   hasConflict: boolean;
 }
 
@@ -157,7 +144,6 @@ export interface MedicationConflict {
 export interface Lab {
   name: string;
   latest: { value: string; unit: string | null; flag: string | null; refRange: string | null; date: string | null; provider: string | null };
-  trend: { value: string; date: string | null; provider: string | null }[];
 }
 
 export interface TimelineDay {
@@ -175,7 +161,7 @@ export interface TimelineDay {
 
 export interface History {
   patient: Patient | null;
-  session: HistorySession;
+  session: CareSession;
   summary: { text: string; generatedAt: string } | null;
   diagnoses: NamedEntry[];
   allergies: NamedEntry[];
@@ -196,7 +182,6 @@ export interface History {
 export interface ShareLink {
   token: string;
   url: string;
-  apiUrl?: string; // only on create
   expiresAt: string;
   revokedAt?: string | null;
   active?: boolean;
@@ -220,15 +205,14 @@ export interface UploadPayload {
   note?: string;
 }
 
-// Family: the owner plus helpers the owner added by phone number.
 export interface FamilyMember {
   userId: string;
-  name: string | null;
-  phone: string | null;
+  name: string;
+  phone: string;
   role: 'owner' | 'helper';
   relation: string | null;
   city: string | null;
-  addedAt: string | null;
+  addedAt: string;
   isYou: boolean;
 }
 
@@ -238,7 +222,7 @@ export interface ShareEvent {
   id: string;
   action: ShareAction;
   detail: string | null;
-  by: { id: string; name: string | null };
-  text: string; // ready to show, e.g. "QR shown by Priya"
+  by: { id: string; name: string };
+  text: string; // ready to show, e.g. "Doctor Mode opened by Lakshmi"
   at: string;
 }

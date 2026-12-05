@@ -1,9 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import AppText from '@components/AppText';
 import { Empty, ListRow, Screen, SectionTitle } from '@components/CareUI';
 import { useCare } from '@hooks/useCare';
+import careService from '@api/care/care.service';
+import { FamilyMember } from '@api/care/care.types';
 import { useAppSelector } from '@redux/hooks';
 import { selectUser } from '@redux/slices/auth/auth.selector';
 import { RootStackParamList } from '@navigation/types';
@@ -18,15 +20,18 @@ type Props = NativeStackScreenProps<RootStackParamList, 'DoctorMode'>;
 // F2-3 Doctor Mode: read-only, large text, hold to exit.
 // ponytail: "screen stays awake" needs a keep-awake native module; not added yet.
 const DoctorModeScreen = ({ navigation }: Props) => {
-  const { patient, records, family, logShare } = useCare();
+  const { patient, records, logShare } = useCare();
   const user = useAppSelector(selectUser);
   const shownBy = user?.name?.split(' ')[0] ?? 'family';
-  const owner = family.find((f) => f.role === 'owner');
+  const [owner, setOwner] = useState<FamilyMember | null>(null);
   const { categories, prescription, discharge } = summaryParts(records);
 
   useEffect(() => {
     logShare('doctor_mode_opened');
   }, [logShare]);
+  useEffect(() => {
+    if (patient) careService.listFamily(patient.id).then((f) => setOwner(f.find((m) => m.role === 'owner') ?? null)).catch(() => {});
+  }, [patient]);
 
   return (
     <Screen
@@ -93,7 +98,7 @@ const DoctorModeScreen = ({ navigation }: Props) => {
 
       <AppText variant="secondary" size={FONT_SIZES.xs}>
         Tap to view the original photos or PDF.
-        {owner ? ` Caregiver contact: ${[owner.name, owner.phone].filter(Boolean).join(', ')}.` : ''}
+        {owner ? ` Caregiver contact: ${owner.name}${owner.relation ? ` (${owner.relation})` : ''}, ${owner.phone}.` : ''}
       </AppText>
     </Screen>
   );

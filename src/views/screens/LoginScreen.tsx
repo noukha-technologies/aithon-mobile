@@ -11,8 +11,8 @@ import {
   ScrollView,
 } from 'react-native';
 import crashlytics from '@react-native-firebase/crashlytics';
+import Config from 'react-native-config';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import LottieView from 'lottie-react-native';
 import { COLORS } from '@config/colors.config';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -20,11 +20,12 @@ import { RootStackParamList } from '@navigation/types';
 import { useAppDispatch, useAppSelector } from '@redux/hooks';
 import { clearError } from '@redux/slices/auth/auth.slice';
 import { login } from '@redux/slices/auth/auth.thunk';
-import { isIndianMobile } from '@api/auth/auth.service';
 import { selectAuthError, selectAuthLoading } from '@redux/slices/auth/auth.selector';
 import AppInput from '@views/components/AppInput';
 import AppButton from '@views/components/AppButton';
 import AppText from '@views/components/AppText';
+import PhoneNumberInput, { PhoneNumberValue } from '@views/components/PhoneNumberInput';
+import { isIndianMobile, toE164 } from '@utils/phone';
 
 const LoginScreen = () => {
   const insets = useSafeAreaInsets();
@@ -33,8 +34,9 @@ const LoginScreen = () => {
   const loading = useAppSelector(selectAuthLoading);
   const serverError = useAppSelector(selectAuthError);
 
-  const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('');
+  // Dev convenience: prefilled from DEV_LOGIN_PHONE / DEV_LOGIN_PASSWORD in the (git-ignored) env file.
+  const [phone, setPhone] = useState<PhoneNumberValue>({ countryCode: '+91', number: Config.DEV_LOGIN_PHONE ?? '' });
+  const [password, setPassword] = useState(Config.DEV_LOGIN_PASSWORD ?? '');
   const [errors, setErrors] = useState<{ phone?: string; password?: string }>({});
 
   // Clear any old error when this screen opens.
@@ -44,14 +46,14 @@ const LoginScreen = () => {
 
   const handleLogin = () => {
     const next: typeof errors = {};
-    if (!isIndianMobile(phone)) next.phone = 'Enter a valid 10 digit mobile number';
+    if (!isIndianMobile(phone.number)) next.phone = 'Enter a 10 digit mobile number';
     if (!password) next.password = 'Enter your password';
     setErrors(next);
     if (Object.keys(next).length) return;
 
     Keyboard.dismiss();
     // On success the navigator switches to 'Main' because the user is now set.
-    dispatch(login({ phone, password }));
+    dispatch(login({ phone: toE164(phone), password }));
   };
 
   const testCrash = () => {
@@ -79,26 +81,15 @@ const LoginScreen = () => {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.header}>
-          {/* Plays once and stops on the finished logo. */}
-          <LottieView
-            source={require('../../assets/careai_logo_stacked.json')}
-            autoPlay
-            loop={false}
-            style={styles.logo}
-          />
           <AppText bold size={32} style={styles.title}>Welcome Back</AppText>
           <AppText variant="secondary" size={16}>Sign in to continue</AppText>
         </View>
 
         <View style={styles.form}>
-          <AppInput
+          <PhoneNumberInput
             label="Mobile number"
-            placeholder="10 digit mobile number"
             value={phone}
-            onChangeText={(v) => { setPhone(v); setErrors((e) => ({ ...e, phone: undefined })); }}
-            keyboardType="phone-pad"
-            autoComplete="tel"
-            maxLength={14}
+            onChange={(v) => { setPhone(v); setErrors((e) => ({ ...e, phone: undefined })); }}
             error={errors.phone}
           />
 
@@ -144,12 +135,6 @@ const styles = StyleSheet.create({
   },
   header: {
     marginBottom: 40,
-  },
-  logo: {
-    width: 180,
-    height: 180,
-    alignSelf: 'center',
-    marginBottom: 16,
   },
   title: {
     color: COLORS.secondary,
