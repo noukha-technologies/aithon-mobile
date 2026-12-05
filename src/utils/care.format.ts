@@ -68,7 +68,8 @@ export const buildRecords = (documents: MedicalDocument[]): CareRecord[] => {
     byId.set(id, {
       id,
       type: KIND_TO_TYPE[d.kind] ?? 'prescription',
-      category: d.category ?? 'General',
+      // No category yet = the AI is still reading it (Auto); bills are never read.
+      category: d.category ?? (d.status === 'processing' ? 'Detecting…' : 'General'),
       hospital: d.provider.name || UNKNOWN_HOSPITAL,
       doctor: d.doctorName ?? null,
       date: d.docDate,
