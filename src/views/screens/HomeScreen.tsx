@@ -133,7 +133,7 @@ const HomeScreen = () => {
       )}
 
       <SectionTitle>Recently added</SectionTitle>
-      {recent.length === 0 && <Empty text="No records yet. Tap Add to scan a prescription or report." />}
+      {recent.length === 0 && <Empty text="No records yet. Tap Scan to add a prescription or report." />}
       {recent.map((d) => (
         <ListRow
           key={d.id}

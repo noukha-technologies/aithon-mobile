@@ -17,7 +17,7 @@ import { COLORS } from '@config/colors.config';
 
 | Token | Use |
 |---|---|
-| `COLORS.primary` / `primaryDark` / `primaryLight` | Brand green — CTAs, active states, selected states |
+| `COLORS.primary` / `primaryDark` / `primaryLight` | Brand dark blue — CTAs, active states, selected states |
 | `COLORS.secondary` | Dark neutral — secondary buttons, headers |
 | `COLORS.background` | Screen background |
 | `COLORS.surface` | Card / sheet / input background (on top of `background`) |
@@ -28,7 +28,7 @@ import { COLORS } from '@config/colors.config';
 | `COLORS.overlay` | Modal / sheet backdrops |
 | `COLORS.placeholder` | Input placeholder text |
 
-Don't invent new greens/reds for one-off screens — reuse `status.*`. If a screen needs a color that doesn't map to an existing token, add it to `colors.config.ts` with a semantic name (`status.pending`, not `orange500`).
+Don't invent new blues/reds for one-off screens — reuse `status.*`. If a screen needs a color that doesn't map to an existing token, add it to `colors.config.ts` with a semantic name (`status.pending`, not `orange500`).
 
 ## Typography
 
