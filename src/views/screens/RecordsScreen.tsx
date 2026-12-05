@@ -49,7 +49,7 @@ const RecordsScreen = () => {
                 onPress={() => nav.navigate('Folder', { providerName: name })}
               />
             ))}
-          {documents.length === 0 && <Empty text="No records yet. Tap Add to scan one." />}
+          {documents.length === 0 && <Empty text="No records yet. Tap Scan to add one." />}
           <AppText variant="secondary" size={FONT_SIZES.xs}>
             Folders are created automatically when a record names a new hospital, lab or clinic.
           </AppText>

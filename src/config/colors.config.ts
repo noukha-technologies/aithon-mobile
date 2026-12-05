@@ -1,8 +1,8 @@
 export const COLORS = {
-  primary: '#10B14B',    // Vibrant Green from the image
-  primaryDark: '#0C8A3B',
-  primaryLight: '#E6F7ED',
-  secondary: '#2D2D2D',  // Dark Grey/Black from the image buttons
+  primary: '#1E3A8A',    // Dark blue brand colour
+  primaryDark: '#172554',
+  primaryLight: '#E0E7FF',
+  secondary: '#0F172A',  // Deep navy for secondary buttons and dark chips
   white: '#FFFFFF',
   black: '#000000',
   background: '#F5F5F5',
@@ -13,7 +13,7 @@ export const COLORS = {
     secondary: '#666666',
     disabled: '#A3A3A3',
     white: '#FFFFFF',
-    green: '#10B14B',
+    green: '#1E3A8A', // brand text colour (key kept so AppText variant="green" still works)
     error: '#FF0000',
   },
 
@@ -25,7 +25,7 @@ export const COLORS = {
   },
 
   border: '#E0E0E0',
-  borderFocused: '#10B14B',
+  borderFocused: '#1E3A8A',
   divider: '#EFEFEF',
   disabled: '#F0F0F0',
   overlay: 'rgba(0, 0, 0, 0.5)',
