@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Provider } from 'react-redux';
 import { store, persistor } from './redux/store';
 import { PersistGate } from 'redux-persist/integration/react';
@@ -15,10 +15,25 @@ import { COLORS } from '@config/colors.config';
 import BootSplash from 'react-native-bootsplash';
 import { NetworkBanner } from './views/components/NetworkBanner';
 
+// The logo animation is 4 s; never keep the splash longer than this, even if Lottie never reports "finished"
+// (onAnimationFinish is unreliable on Android) or fails to load.
+const SPLASH_MAX_MS = 4500;
+
 // After the native splash, play the CareAI logo once over the app (which loads underneath), then fade out.
 const AnimatedSplash = ({ onDone }: { onDone: () => void }) => {
   const opacity = useRef(new Animated.Value(1)).current;
-  const fadeOut = () => Animated.timing(opacity, { toValue: 0, duration: 300, useNativeDriver: true }).start(onDone);
+  const closing = useRef(false);
+  const fadeOut = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    Animated.timing(opacity, { toValue: 0, duration: 300, useNativeDriver: true }).start(() => onDone());
+  }, [opacity, onDone]);
+
+  useEffect(() => {
+    const t = setTimeout(fadeOut, SPLASH_MAX_MS);
+    return () => clearTimeout(t);
+  }, [fadeOut]);
+
   return (
     <Animated.View style={[styles.splash, { opacity }]} pointerEvents="none">
       <LottieView
@@ -26,6 +41,7 @@ const AnimatedSplash = ({ onDone }: { onDone: () => void }) => {
         autoPlay
         loop={false}
         onAnimationFinish={fadeOut}
+        onAnimationFailure={fadeOut}
         style={styles.logo}
         resizeMode="contain"
       />
@@ -35,6 +51,7 @@ const AnimatedSplash = ({ onDone }: { onDone: () => void }) => {
 
 const AppContent = ({ children }: { children: React.ReactNode }) => {
   const [splash, setSplash] = useState(true);
+  const hideSplash = useCallback(() => setSplash(false), []);
   useEffect(() => {
     BootSplash.hide({ fade: true });
   }, []);
@@ -42,7 +59,7 @@ const AppContent = ({ children }: { children: React.ReactNode }) => {
   return (
     <>
       {children}
-      {splash && <AnimatedSplash onDone={() => setSplash(false)} />}
+      {splash && <AnimatedSplash onDone={hideSplash} />}
     </>
   );
 };
