@@ -62,6 +62,9 @@ export class LiveVoice {
   private micPermGranted = false;
   private micChunks = 0;
   private rxAudioChunks = 0;
+  // Set once close() starts. A closed session never opens a socket, plays audio or reports events, so
+  // switching language (old session closes, new one opens) never gives two voices at once.
+  private closed = false;
 
   constructor(private onEvent: (e: VoiceEvent) => void) { }
 
@@ -69,6 +72,7 @@ export class LiveVoice {
     // Refresh an expired access token via Axios interceptor before opening the WebSocket.
     await api.get(API_ENDPOINTS.AUTH.ME).catch(() => { });
     const token = await AsyncStorage.getItem(TOKEN_KEYS.ACCESS);
+    if (this.closed) return; // closed while we were refreshing the token: don't open an orphan session
     const wsUrl = `${voiceBaseUrl.replace(/^http/, 'ws')}/v1/voice`;
     console.log('[Voice] connecting', { wsUrl, isVoiceServiceReady, hasToken: !!token, lang, careSessionId });
     const ws = new WebSocket(wsUrl);
@@ -85,6 +89,7 @@ export class LiveVoice {
       );
     };
     ws.onmessage = (m) => {
+      if (this.closed) return; // speech still in flight from a session we already closed
       if (typeof m.data !== 'string') {
         this.rxAudioChunks += 1;
         if (this.rxAudioChunks === 1 || this.rxAudioChunks % 20 === 0) {
@@ -99,10 +104,12 @@ export class LiveVoice {
       this.onEvent(e);
     };
     ws.onerror = (err) => {
+      if (this.closed) return;
       console.warn('[Voice] ws error', err);
       this.onEvent({ type: 'error', message: 'Could not reach the voice service.' });
     };
     ws.onclose = (ev) => {
+      if (this.closed) return; // our own close; must not mark the next session offline
       console.log('[Voice] ws closed', ev.code, ev.reason);
       this.onEvent({ type: 'closed' });
     };
@@ -168,6 +175,7 @@ export class LiveVoice {
   cancel = (actionId: string) => this.send({ type: 'cancel', action_id: actionId });
 
   private play(data: ArrayBuffer) {
+    if (this.closed) return;
     if (!this.ctx) {
       this.ctx = new AudioContext({ sampleRate: SPEECH_RATE });
       console.log('[Voice] playback context rate:', this.ctx.sampleRate);
@@ -194,6 +202,7 @@ export class LiveVoice {
   }
 
   async close() {
+    this.closed = true;
     this.send({ type: 'stop' });
     await this.stopMic().catch(() => { });
     this.resetPlayback();
